@@ -1,0 +1,712 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Reporte IMEI - Visualización Completa</title>
+    <script src="https://unpkg.com/cytoscape/dist/cytoscape.min.js"></script>
+    <script src="https://unpkg.com/cytoscape-automove/cytoscape-automove.js"></script>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; 
+            padding: 0; 
+            background-color: #f7f7f7; 
+            overflow: hidden; 
+        }
+        
+        #topbar { 
+            margin-bottom: 8px; 
+            display: flex; 
+            justify-content: center;
+            align-items: center;
+            padding: 12px 20px; 
+            border-bottom: 2px solid #e0e0e0; 
+            background-color: #ffffff;
+            position: relative; 
+        }
+        
+        #cy {
+            width: 100%;
+            height: 750px;
+            border: 1px solid #dcdcdc;
+            position: relative;
+            background-color: #ffffff; 
+        }
+        
+        #searchBox {
+            padding: 10px 15px; 
+            border: 1px solid #007bff; 
+            border-radius: 25px; 
+            margin: 0 40px; 
+            width: 450px; 
+            font-size: 15px;
+            transition: all 0.3s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        
+        #searchBox:focus {
+            border-color: #0056b3; 
+            box-shadow: 0 0 8px rgba(0, 123, 255, 0.3);
+            outline: none;
+        }
+        
+        #controls, #legend {
+            position: absolute;
+            top: 50%; 
+            transform: translateY(-50%);
+            white-space: nowrap; 
+        }
+        
+        #controls {
+            left: 20px; 
+        }
+        
+        #legend {
+            right: 20px; 
+            max-width: 350px;
+            text-align: right;
+            font-size: 12px;
+            color: #555;
+        }
+        
+        #controls button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            margin-left: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background-color 0.3s;
+        }
+        
+        #controls button:hover {
+            background-color: #0056b3;
+        }
+
+        #infoBoxContainer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        /* MEJORA CRÍTICA: InfoBox REDIMENSIONABLE */
+        .infoBox-class {
+            position: absolute !important;
+            background: #fff;
+            border: 2px solid #007bff;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            z-index: 100;
+            pointer-events: auto;
+            
+            /* REDIMENSIONABLE */
+            min-width: 300px;
+            min-height: 200px;
+            max-width: 800px;
+            max-height: 80vh;
+            
+            resize: both;  /* Permite redimensionar */
+            overflow: auto; /* Scroll automático */
+            
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        
+        .infoBox-class h3 {
+            margin: 0 0 10px 0;
+            padding-right: 25px; 
+            font-size: 16px;
+            color: #007bff;
+            cursor: move; 
+            user-select: none;
+            position: sticky;
+            top: 0;
+            background: white;
+            z-index: 1;
+            padding-bottom: 10px;
+            border-bottom: 2px solid #e0e0e0;
+        }
+        
+        .infoBox-class .content {
+            overflow-y: auto;
+            padding: 10px 0;
+        }
+        
+        .infoBox-class .close {
+            cursor: pointer;
+            color: #888;
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            z-index: 101;
+            background: white;
+            width: 25px;
+            height: 25px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .infoBox-class .close:hover {
+            color: #ff0000;
+            background: #ffe0e0;
+        }
+        
+        .imei-block {
+            margin-bottom: 15px;
+            padding: 12px;
+            background: #f9f9f9;
+            border-left: 4px solid #007bff;
+            border-radius: 4px;
+        }
+        
+        .imei-header {
+            font-weight: bold;
+            color: #007bff;
+            margin-bottom: 8px;
+            font-size: 14px;
+        }
+        
+        .registro-badge {
+            background: #007bff;
+            color: white;
+            padding: 3px 12px;
+            border-radius: 12px;
+            font-size: 12px;
+            font-weight: bold;
+            margin-left: 8px;
+        }
+        
+        .fechas-list {
+            margin: 8px 0;
+            padding-left: 20px;
+            font-size: 12px;
+        }
+        
+        .fechas-list li {
+            margin: 4px 0;
+            padding: 3px 0;
+        }
+        
+        .stats-box {
+            background: #f0f8ff;
+            padding: 12px;
+            border-radius: 5px;
+            margin-bottom: 15px;
+            border: 1px solid #d0e8ff;
+        }
+        
+        .stats-box p {
+            margin: 6px 0;
+        }
+
+        #contextMenu {
+            position: absolute; 
+            background: #fff; 
+            border: 1px solid #ccc; 
+            border-radius: 6px; 
+            box-shadow: 0 6px 16px rgba(0,0,0,0.2); 
+            z-index: 1000; 
+            display: none; 
+            min-width: 220px; 
+            padding: 5px 0;
+            pointer-events: auto;
+        }
+        
+        #contextMenu button {
+            display: flex; 
+            align-items: center; 
+            width: 100%; 
+            padding: 10px 15px; 
+            text-align: left;
+            background: none; 
+            border: none; 
+            cursor: pointer; 
+            font-size: 14px; 
+            color: #333;
+        }
+        
+        #contextMenu button:hover { 
+            background: #e9ecef; 
+        }
+
+        #timeFilter {
+            display: inline-block;
+            vertical-align: middle;
+            margin-left: 20px;
+        }
+        
+        #timeFilter label {
+            font-size: 12px;
+            display: block;
+            margin-bottom: 2px;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        #timeRange {
+            width: 250px;
+            height: 6px;
+            -webkit-appearance: none;
+            background: linear-gradient(to right, #4CAF50, #FFC107, #F44336);
+            border-radius: 3px;
+            outline: none;
+        }
+        
+        #timeRange::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+            border: 2px solid white;
+            box-shadow: 0 0 3px rgba(0,0,0,0.3);
+        }
+        
+        #timeLabel {
+            font-size: 11px;
+            color: #666;
+            display: inline-block;
+            margin-left: 10px;
+            min-width: 200px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="topbar">
+    <div id="controls">
+        <button id="toggleAutomove">Desactivar movimiento en grupo</button>
+        <button id="reLayout">Reaplicar layout</button>
+        <button id="clearAllInfoBoxes">Limpiar todos los cuadros</button>
+    </div>
+    
+    <input type="text" id="searchBox" placeholder="Buscar por IMEI o N° de Servicio..." />
+
+    <div id="timeFilter">
+        <label for="timeRange">Rango Temporal:</label>
+        <input type="range" id="timeRange" min="0" max="100" value="100">
+        <span id="timeLabel">Mover para filtrar</span>
+    </div>
+
+    <div id="legend">
+        - <strong>Doble clic</strong>: Ver todas las fechas<br>
+        - <strong>Drag</strong>: Mover InfoBox<br>
+        - <strong>Esquina</strong>: Redimensionar
+    </div>
+</div>
+
+<div id="cy"></div>
+
+<div id="infoBoxContainer"></div>
+
+<div id="contextMenu">
+    <button id="assignIcon">Asignar Ícono</button>
+</div>
+
+<script>
+var cytoscapeElements = [{"data": {"id": "num_904170777", "label": "N\u00b0 904170777", "tooltip": "\ud83d\udcf1 N\u00famero: 904170777\n\ud83d\udcca Total vinculaciones: 6\n\ud83d\udcc5 Todas las fechas y horas:\n05/02/2024 13:35:40\n07/04/2024 06:19:54\n05/06/2024 01:13:28\n06/07/2024 08:23:20\n06/07/2024 12:42:02\n11/09/2025 13:33:05", "total_registros": 10, "fechas_completas": ["05/02/2024 13:35:40", "07/04/2024 06:19:54", "05/06/2024 01:13:28", "06/07/2024 08:23:20", "06/07/2024 12:42:02", "11/09/2025 13:33:05"]}, "classes": "numero"}, {"data": {"id": "num_926635698", "label": "N\u00b0 926635698", "tooltip": "\ud83d\udcf1 N\u00famero: 926635698\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 Todas las fechas y horas:\n09/02/2024 10:05:38", "total_registros": 3, "fechas_completas": ["09/02/2024 10:05:38"]}, "classes": "numero"}, {"data": {"id": "num_948496700", "label": "N\u00b0 948496700", "tooltip": "\ud83d\udcf1 N\u00famero: 948496700\n\ud83d\udcca Total vinculaciones: 3\n\ud83d\udcc5 Todas las fechas y horas:\n06/03/2024 14:36:52\n06/05/2024 09:01:03\n06/10/2024 09:38:35", "total_registros": 3, "fechas_completas": ["06/03/2024 14:36:52", "06/05/2024 09:01:03", "06/10/2024 09:38:35"]}, "classes": "numero"}, {"data": {"id": "imei_350391901576214", "label": "IMEI 350391901576214", "tooltip": "\ud83d\udcf1 IMEI: 350391901576214\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "350391901576214"}, "classes": "imei"}, {"data": {"id": "imei_351763103473110", "label": "IMEI 351763103473110", "tooltip": "\ud83d\udcf1 IMEI: 351763103473110\n\ud83d\udcca Total vinculaciones: 8", "imei_completo": "351763103473110"}, "classes": "imei"}, {"data": {"id": "imei_863089055611528", "label": "IMEI 863089055611528", "tooltip": "\ud83d\udcf1 IMEI: 863089055611528\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "863089055611528"}, "classes": "imei"}, {"data": {"id": "imei_867569060452923", "label": "IMEI 867569060452923", "tooltip": "\ud83d\udcf1 IMEI: 867569060452923\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "867569060452923"}, "classes": "imei"}, {"data": {"id": "imei_869060056287042", "label": "IMEI 869060056287042", "tooltip": "\ud83d\udcf1 IMEI: 869060056287042\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "869060056287042"}, "classes": "imei"}, {"data": {"id": "imei_864286041615535", "label": "IMEI 864286041615535", "tooltip": "\ud83d\udcf1 IMEI: 864286041615535\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "864286041615535"}, "classes": "imei"}, {"data": {"id": "imei_865244052299532", "label": "IMEI 865244052299532", "tooltip": "\ud83d\udcf1 IMEI: 865244052299532\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "865244052299532"}, "classes": "imei"}, {"data": {"id": "imei_354136095025643", "label": "IMEI 354136095025643", "tooltip": "\ud83d\udcf1 IMEI: 354136095025643\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "354136095025643"}, "classes": "imei"}, {"data": {"source": "imei_350391901576214", "target": "num_904170777", "timestamp": 1720269722, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 06/07/2024 12:42:02 - 06/07/2024 12:42:02\n\ud83d\udccc \u00daltimas fechas:\n06/07/2024 12:42:02", "fechas": ["06/07/2024 12:42:02"]}}, {"data": {"source": "imei_351763103473110", "target": "num_904170777", "timestamp": 0, "contador": 6, "label": "6", "tooltip": "\ud83d\udcca Vinculaciones: 6\n\ud83d\udcc5 Per\u00edodo: 05/02/2024 13:35:40 - 05/06/2024 01:13:28\n\ud83d\udccc \u00daltimas fechas:\n05/02/2024 13:35:40\n05/06/2024 01:13:28", "fechas": ["05/02/2024 13:35:40", "05/06/2024 01:13:28"]}}, {"data": {"source": "imei_863089055611528", "target": "num_904170777", "timestamp": 1712470794, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 07/04/2024 06:19:54 - 07/04/2024 06:19:54\n\ud83d\udccc \u00daltimas fechas:\n07/04/2024 06:19:54", "fechas": ["07/04/2024 06:19:54"]}}, {"data": {"source": "imei_867569060452923", "target": "num_904170777", "timestamp": 1757597585, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 11/09/2025 13:33:05 - 11/09/2025 13:33:05\n\ud83d\udccc \u00daltimas fechas:\n11/09/2025 13:33:05", "fechas": ["11/09/2025 13:33:05"]}}, {"data": {"source": "imei_869060056287042", "target": "num_904170777", "timestamp": 1720254200, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 06/07/2024 08:23:20 - 06/07/2024 08:23:20\n\ud83d\udccc \u00daltimas fechas:\n06/07/2024 08:23:20", "fechas": ["06/07/2024 08:23:20"]}}, {"data": {"source": "imei_351763103473110", "target": "num_926635698", "timestamp": 1707473138, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 09/02/2024 10:05:38 - 09/02/2024 10:05:38\n\ud83d\udccc \u00daltimas fechas:\n09/02/2024 10:05:38", "fechas": ["09/02/2024 10:05:38"]}}, {"data": {"source": "imei_864286041615535", "target": "num_926635698", "timestamp": 0, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Sin fechas registradas", "fechas": []}}, {"data": {"source": "imei_865244052299532", "target": "num_926635698", "timestamp": 0, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Sin fechas registradas", "fechas": []}}, {"data": {"source": "imei_350391901576214", "target": "num_948496700", "timestamp": 1709735812, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 06/03/2024 14:36:52 - 06/03/2024 14:36:52\n\ud83d\udccc \u00daltimas fechas:\n06/03/2024 14:36:52", "fechas": ["06/03/2024 14:36:52"]}}, {"data": {"source": "imei_351763103473110", "target": "num_948496700", "timestamp": 1728207515, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 06/10/2024 09:38:35 - 06/10/2024 09:38:35\n\ud83d\udccc \u00daltimas fechas:\n06/10/2024 09:38:35", "fechas": ["06/10/2024 09:38:35"]}}, {"data": {"source": "imei_354136095025643", "target": "num_948496700", "timestamp": 1714986063, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 06/05/2024 09:01:03 - 06/05/2024 09:01:03\n\ud83d\udccc \u00daltimas fechas:\n06/05/2024 09:01:03", "fechas": ["06/05/2024 09:01:03"]}}];
+
+document.addEventListener('DOMContentLoaded', function() {
+    var cy = cytoscape({
+        container: document.getElementById('cy'),
+        elements: cytoscapeElements,
+        style: [
+            {
+                selector: 'node',
+                style: {
+                    'label': 'data(label)',
+                    'text-valign': 'bottom',
+                    'text-halign': 'center',
+                    'text-margin-y': 5, 
+                    'color': '#333',
+                    'font-size': 13,
+                    'background-color': '#f0f0f0',
+                    'background-fit': 'cover',
+                    'border-color': '#ffffff', 
+                    'border-width': 2,
+                    'width': 50, 
+                    'height': 50,
+                    'display': 'element'
+                }
+            },
+            {
+                selector: '.numero',
+                style: {
+                    'background-color': '#FFA07A', 
+                    'background-image': 'icons/numero.png',
+                    'shape': 'ellipse'
+                }
+            },
+            {
+                selector: '.imei',
+                style: {
+                    'background-color': '#87CEFA', 
+                    'background-image': 'icons/imei.png',
+                    'shape': 'ellipse'
+                }
+            },
+            {
+                selector: 'edge',
+                style: {
+                    'width': function(ele) {
+                        var count = ele.data('contador') || 1;
+                        return Math.min(1 + Math.log(count) * 2, 15);
+                    },
+                    'line-color': function(ele) {
+                        var count = ele.data('contador') || 1;
+                        if (count === 1) return '#999999';
+                        if (count <= 3) return '#4CAF50';
+                        if (count <= 5) return '#FFC107';
+                        return '#F44336';
+                    },
+                    'opacity': 0.7, 
+                    'curve-style': 'bezier',
+                    'target-arrow-shape': 'triangle',
+                    'target-arrow-color': function(ele) {
+                        var count = ele.data('contador') || 1;
+                        if (count === 1) return '#999999';
+                        if (count <= 3) return '#4CAF50';
+                        if (count <= 5) return '#FFC107';
+                        return '#F44336';
+                    },
+                    'label': 'data(label)',
+                    'font-size': 10,
+                    'text-background-color': '#ffffff',
+                    'text-background-opacity': 0.8,
+                    'text-background-padding': '3px',
+                    'color': '#000000',
+                    'display': 'element'
+                }
+            },
+            {
+                selector: '.highlight',
+                style: {
+                    'border-width': 4,
+                    'border-color': '#00FFFF', 
+                    'background-color': '#FFFACD'
+                }
+            },
+            {
+                selector: '.edge-highlight',
+                style: {
+                    'line-color': '#FF1493',
+                    'width': 4,
+                    'opacity': 1
+                }
+            }
+        ],
+        layout: {
+            name: 'cose', 
+            animate: true,
+            padding: 80,
+            gravity: 1,
+            edgeElasticity: 0.1,
+            nodeRepulsion: 30000 
+        }
+    });
+
+    var infoBoxCounter = 0;
+    var infoBoxContainer = document.getElementById('infoBoxContainer');
+    
+    function makeInfoBoxDraggable(element, handle) {
+        var isDragging = false;
+        var offsetX, offsetY;
+        
+        handle.onmousedown = function(e) {
+            e.preventDefault();
+            isDragging = true;
+            offsetX = e.clientX - element.getBoundingClientRect().left;
+            offsetY = e.clientY - element.getBoundingClientRect().top;
+            element.style.cursor = 'grabbing';
+            document.addEventListener('mousemove', elementDrag);
+            document.addEventListener('mouseup', closeDrag);
+        };
+        
+        function elementDrag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            element.style.left = (e.clientX - offsetX) + 'px';
+            element.style.top = (e.clientY - offsetY) + 'px';
+        }
+        
+        function closeDrag() {
+            isDragging = false;
+            element.style.cursor = 'default';
+            document.removeEventListener('mousemove', elementDrag);
+            document.removeEventListener('mouseup', closeDrag);
+        }
+    }
+
+    // SOLUCIÒN COMPLETA: Mostrar TODAS las fechas organizadas por IMEI
+    cy.on('dbltap', 'node', function(evt) {
+        var node = evt.target;
+        var label = node.data('label') || 'Nodo';
+        var isNumeroNode = node.hasClass('numero');
+        
+        var box = document.createElement('div');
+        infoBoxCounter++;
+        box.id = 'infoBox_' + infoBoxCounter;
+        box.className = 'infoBox-class';
+        
+        var htmlContent = '<span class="close" onclick="document.getElementById(\'infoBox_' + infoBoxCounter + '\').remove()">✕</span>';
+        htmlContent += '<h3>📌 ' + label + '</h3>';
+        htmlContent += '<div class="content">';
+        
+        // Obtener todas las aristas conectadas
+        var connectedEdges = node.connectedEdges();
+        
+        if (isNumeroNode) {
+            // Para NÚMEROS: organizar por IMEI con TODAS las fechas
+            var totalRegistros = 0;
+            var relacionesPorIMEI = {};
+            
+            connectedEdges.forEach(function(edge) {
+                var source = edge.source();
+                var contador = edge.data('contador') || 1;
+                var fechas = edge.data('fechas') || [];  // CRÍTICO: obtener todas las fechas
+                
+                var imeiCompleto = source.data('imei_completo') || source.data('label').replace('IMEI ', '');
+                
+                if (!relacionesPorIMEI[imeiCompleto]) {
+                    relacionesPorIMEI[imeiCompleto] = {
+                        contador: contador,
+                        fechas: []
+                    };
+                } else {
+                    relacionesPorIMEI[imeiCompleto].contador += contador;
+                }
+                
+                totalRegistros += contador;
+                
+                // CRÍTICO: Agregar TODAS las fechas del array
+                if (fechas && Array.isArray(fechas) && fechas.length > 0) {
+                    fechas.forEach(function(fecha) {
+                        if (fecha && relacionesPorIMEI[imeiCompleto].fechas.indexOf(fecha) === -1) {
+                            relacionesPorIMEI[imeiCompleto].fechas.push(fecha);
+                        }
+                    });
+                }
+            });
+            
+            // Mostrar resumen
+            htmlContent += '<div class="stats-box">';
+            htmlContent += '<p><strong>📊 Total de registros: ' + totalRegistros + '</strong></p>';
+            htmlContent += '<p><strong>📱 IMEIs vinculados: ' + Object.keys(relacionesPorIMEI).length + '</strong></p>';
+            htmlContent += '</div>';
+            
+            // Mostrar cada IMEI con TODAS sus fechas
+            var imeiKeys = Object.keys(relacionesPorIMEI);
+            for (var idx = 0; idx < imeiKeys.length; idx++) {
+                var imei = imeiKeys[idx];
+                var rel = relacionesPorIMEI[imei];
+                
+                htmlContent += '<div class="imei-block">';
+                htmlContent += '<div class="imei-header">🔹 IMEI: ' + imei + '</div>';
+                htmlContent += '<p style="margin: 5px 0;"><strong>📊 Registros:</strong> <span class="registro-badge">' + rel.contador + '</span></p>';
+                
+                if (rel.fechas.length > 0) {
+                    htmlContent += '<p style="margin: 8px 0 5px 0; font-weight: bold;">📅 Todas las fechas y horas:</p>';
+                    htmlContent += '<ul class="fechas-list">';
+                    rel.fechas.forEach(function(fecha) {
+                        htmlContent += '<li>' + fecha + '</li>';
+                    });
+                    htmlContent += '</ul>';
+                } else {
+                    htmlContent += '<p style="color: #dc3545; font-style: italic; margin: 8px 0;">⚠️ No se encontraron fechas en los datos</p>';
+                }
+                htmlContent += '</div>';
+            }
+            
+        } else {
+            // Para IMEIs
+            var imeiCompleto = node.data('imei_completo') || label.replace('IMEI ', '');
+            var totalRegistros = 0;
+            var numerosVinculados = [];
+            
+            connectedEdges.forEach(function(edge) {
+                var target = edge.target();
+                var contador = edge.data('contador') || 1;
+                var numeroLabel = target.data('label') || '';
+                
+                totalRegistros += contador;
+                numerosVinculados.push({
+                    numero: numeroLabel,
+                    registros: contador
+                });
+            });
+            
+            htmlContent += '<div class="stats-box">';
+            htmlContent += '<p><strong>📱 IMEI:</strong> ' + imeiCompleto + '</p>';
+            htmlContent += '<p><strong>📊 Total registros: ' + totalRegistros + '</strong></p>';
+            htmlContent += '<p><strong>📞 Números: ' + numerosVinculados.length + '</strong></p>';
+            htmlContent += '</div>';
+            
+            if (numerosVinculados.length > 0) {
+                htmlContent += '<ul class="fechas-list">';
+                numerosVinculados.forEach(function(item) {
+                    htmlContent += '<li>' + item.numero + ' <span class="registro-badge">' + item.registros + '</span></li>';
+                });
+                htmlContent += '</ul>';
+            }
+        }
+        
+        htmlContent += '</div>';
+        box.innerHTML = htmlContent;
+        
+        infoBoxContainer.appendChild(box);
+        
+        // Posicionamiento
+        var topOffset = 80 + (infoBoxCounter * 30) % 300;
+        var leftOffset = 80 + (infoBoxCounter * 40) % 400;
+        
+        box.style.top = topOffset + 'px';
+        box.style.left = leftOffset + 'px';
+        
+        // Tamaño inicial adaptativo
+        if (isNumeroNode) {
+            box.style.width = '400px';
+            box.style.height = '500px';
+        } else {
+            box.style.width = '350px';
+            box.style.height = '300px';
+        }
+        
+        var header = box.querySelector('h3');
+        if (header) makeInfoBoxDraggable(box, header);
+    });
+
+    // Controles
+    var automoveEnabled = true;
+    var automoveRule = cy.automove({ nodesMatching: cy.nodes(), reposition: 'drag', dragWith: cy.edges() });
+
+    document.getElementById('toggleAutomove').addEventListener('click', function() {
+        automoveEnabled = !automoveEnabled;
+        automoveRule.enabled(automoveEnabled);
+        this.textContent = automoveEnabled ? 'Desactivar movimiento en grupo' : 'Activar movimiento en grupo';
+    });
+
+    document.getElementById('reLayout').addEventListener('click', function() { 
+        cy.layout({ name: 'cose', animate: true }).run(); 
+    });
+    
+    document.getElementById('clearAllInfoBoxes').addEventListener('click', function() {
+        infoBoxContainer.innerHTML = '';
+        infoBoxCounter = 0;
+    });
+
+    // Búsqueda
+    var searchBox = document.getElementById('searchBox');
+    searchBox.addEventListener('keyup', function() {
+        var query = this.value.toUpperCase().trim();
+        cy.elements().removeClass('highlight');
+        cy.elements().removeClass('edge-highlight');
+
+        if (query.length > 0) {
+            var matchingNodes = cy.nodes().filter(function(node) {
+                var label = node.data('label') || '';
+                return label.toUpperCase().includes(query);
+            });
+
+            if (matchingNodes.length > 0) {
+                matchingNodes.addClass('highlight');
+                matchingNodes.forEach(function(node) {
+                    node.connectedEdges().addClass('edge-highlight');
+                });
+                cy.animate({ fit: { eles: matchingNodes, padding: 100 }, duration: 400 });
+            }
+        } else {
+            cy.animate({ fit: true, duration: 400 }); 
+        }
+    });
+
+    // Filtro temporal
+    var slider = document.getElementById('timeRange');
+    var timeLabel = document.getElementById('timeLabel');
+    
+    setTimeout(function() {
+        var edges = cy.edges();
+        var timestamps = edges.map(function(e) {
+            var ts = e.data('timestamp');
+            return (ts !== undefined && ts !== null && ts > 0) ? ts : null;
+        }).filter(function(t) { return t !== null; });
+        
+        if (timestamps.length > 0) {
+            var minT = Math.min(...timestamps);
+            var maxT = Math.max(...timestamps);
+            
+            slider.min = minT;
+            slider.max = maxT;
+            slider.value = maxT;
+            
+            timeLabel.textContent = "Mostrando todo hasta: " + new Date(maxT * 1000).toLocaleDateString();
+            
+            slider.addEventListener('input', function() {
+                var cutoffTime = parseInt(this.value, 10);
+                timeLabel.textContent = "Hasta: " + new Date(cutoffTime * 1000).toLocaleDateString();
+                
+                edges.forEach(function(edge) {
+                    var ts = edge.data('timestamp');
+                    if (ts !== undefined && ts !== null && ts > 0) {
+                        edge.style('display', ts <= cutoffTime ? 'element' : 'none');
+                    }
+                });
+            });
+        }
+    }, 500);
+
+    // Menú contextual
+    var contextMenu = document.getElementById('contextMenu');
+    var currentNode = null;
+
+    cy.on('cxttap', 'node', function(evt) {
+        evt.preventDefault();
+        currentNode = evt.target;
+        var cyOffset = document.getElementById('cy').getBoundingClientRect();
+        contextMenu.style.left = (evt.renderedPosition.x + cyOffset.left) + 'px';
+        contextMenu.style.top = (evt.renderedPosition.y + cyOffset.top) + 'px';
+        contextMenu.style.display = 'block';
+    });
+
+    cy.on('tap', function(evt) {
+        if (evt.target === cy || evt.target.isEdge()) {
+            contextMenu.style.display = 'none';
+        }
+    });
+
+    document.getElementById('assignIcon').addEventListener('click', function() {
+        contextMenu.style.display = 'none';
+        if (currentNode) {
+            var iconUrl = prompt("URL de la imagen:", "icons/new_icon.png");
+            if (iconUrl) {
+                currentNode.style({
+                    'background-image': iconUrl,
+                    'background-fit': 'cover',
+                    'shape': 'ellipse'
+                });
+            }
+        }
+    });
+    
+    // Cerrar con ESC
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            infoBoxContainer.innerHTML = '';
+            infoBoxCounter = 0;
+        }
+    });
+});
+</script>
+</body>
+</html>

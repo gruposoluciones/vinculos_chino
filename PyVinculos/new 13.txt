@@ -1,0 +1,6 @@
+1. abrir CMD (WIN + R)
+2. COPIAR Y PEGAR:
+	cd C:\Users\Jmartin\Desktop\PyVinculos
+3. copiar y pegar:
+	py run.py
+

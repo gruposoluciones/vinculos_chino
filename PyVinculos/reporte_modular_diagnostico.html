@@ -1,0 +1,674 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Reporte IMEI - Múltiples InfoBoxes</title>
+    <script src="https://unpkg.com/cytoscape/dist/cytoscape.min.js"></script>
+    <script src="https://unpkg.com/cytoscape-automove/cytoscape-automove.js"></script>
+    <style>
+        /* [Estilos CSS de la versión V4 original, por brevedad se omiten] */
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; 
+            padding: 0; 
+            background-color: #f7f7f7; 
+            overflow: hidden; 
+        }
+        
+        #topbar { 
+            margin-bottom: 8px; 
+            display: flex; 
+            justify-content: center;
+            align-items: center;
+            padding: 12px 20px; 
+            border-bottom: 2px solid #e0e0e0; 
+            background-color: #ffffff;
+            position: relative; 
+        }
+        
+        #cy {
+            width: 100%;
+            height: 750px;
+            border: 1px solid #dcdcdc;
+            position: relative;
+            background-color: #ffffff; 
+        }
+        
+        /* Estilos del buscador y botones */
+        #searchBox {
+            padding: 10px 15px; 
+            border: 1px solid #007bff; 
+            border-radius: 25px; 
+            margin: 0 40px; 
+            width: 450px; 
+            font-size: 15px;
+            transition: all 0.3s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        
+        #searchBox:focus {
+            border-color: #0056b3; 
+            box-shadow: 0 0 8px rgba(0, 123, 255, 0.3);
+            outline: none;
+        }
+        
+        #controls, #legend {
+            position: absolute;
+            top: 50%; 
+            transform: translateY(-50%);
+            white-space: nowrap; 
+        }
+        
+        #controls {
+            left: 20px; 
+        }
+        
+        #legend {
+            right: 20px; 
+            max-width: 300px;
+            text-align: right;
+            font-size: 13px;
+            color: #555;
+        }
+        
+        #controls button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            margin-left: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background-color 0.3s;
+        }
+        
+        #controls button:hover {
+            background-color: #0056b3;
+        }
+
+        /* MEJORA 1: CONTENEDOR PARA MÚLTIPLES INFOBOXES */
+        #infoBoxContainer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none; /* Permite hacer clic a través del contenedor */
+            z-index: 10;
+        }
+        
+        /* MEJORA 2: ESTILOS DE INFOBOX INDIVIDUAL CON AUTO-AJUSTE */
+        .infoBox-class {
+            position: absolute !important; /* Usamos !important para sobrescribir estilos inline */
+            background: #fff;
+            border: 2px solid #007bff;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            z-index: 100;
+            pointer-events: auto; /* Permite interactuar con cada infoBox */
+            
+            /* AUTO-AJUSTE DE ANCHO: se ajusta al contenido */
+            min-width: 200px;
+            max-width: 600px;
+            width: auto !important;
+            height: auto !important;
+            
+            /* Mejoras visuales */
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        
+        .infoBox-class h3 {
+            margin: 0 0 10px 0;
+            padding-right: 25px; 
+            font-size: 16px;
+            color: #007bff;
+            cursor: move; 
+            user-select: none; 
+        }
+        
+        .infoBox-class ul {
+            margin: 0;
+            padding-left: 20px;
+            list-style-type: square;
+            overflow-y: auto;
+            max-height: 300px; 
+        }
+        
+        .infoBox-class li {
+            margin-bottom: 5px;
+            white-space: nowrap; 
+        }
+        
+        .infoBox-class .close {
+            cursor: pointer;
+            color: #888;
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            z-index: 101;
+        }
+        
+        .infoBox-class .close:hover {
+            color: #ff0000;
+        }
+
+        /* Estilos del menú contextual */
+        #contextMenu {
+            position: absolute; 
+            background: #fff; 
+            border: 1px solid #ccc; 
+            border-radius: 6px; 
+            box-shadow: 0 6px 16px rgba(0,0,0,0.2); 
+            z-index: 1000; 
+            display: none; 
+            min-width: 220px; 
+            padding: 5px 0;
+            pointer-events: auto;
+        }
+        
+        #contextMenu button {
+            display: flex; 
+            align-items: center; 
+            width: 100%; 
+            padding: 10px 15px; 
+            text-align: left;
+            background: none; 
+            border: none; 
+            cursor: pointer; 
+            font-size: 14px; 
+            color: #333;
+        }
+        
+        #contextMenu button::before {
+            content: url('icons/new_icon.png'); 
+            width: 16px; 
+            height: 16px; 
+            margin-right: 10px;
+            display: inline-block;
+        }
+        
+        #contextMenu button:hover { 
+            background: #e9ecef; 
+        }
+
+        /* Estilos para el control de rango temporal */
+        #timeFilter {
+            display: inline-block;
+            vertical-align: middle;
+            margin-left: 20px;
+        }
+        
+        #timeFilter label {
+            font-size: 12px;
+            display: block;
+            margin-bottom: 2px;
+            color: #333;
+            font-weight: 500;
+        }
+        
+        #timeRange {
+            width: 250px;
+            height: 6px;
+            -webkit-appearance: none;
+            background: linear-gradient(to right, #4CAF50, #FFC107, #F44336);
+            border-radius: 3px;
+            outline: none;
+        }
+        
+        #timeRange::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+            border: 2px solid white;
+            box-shadow: 0 0 3px rgba(0,0,0,0.3);
+        }
+        
+        #timeRange::-moz-range-thumb {
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #007bff;
+            cursor: pointer;
+            border: 2px solid white;
+            box-shadow: 0 0 3px rgba(0,0,0,0.3);
+        }
+        
+        #timeLabel {
+            font-size: 11px;
+            color: #666;
+            display: inline-block;
+            margin-left: 10px;
+            min-width: 200px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="topbar">
+    <div id="controls">
+        <button id="toggleAutomove">Desactivar movimiento en grupo</button>
+        <button id="reLayout">Reaplicar layout</button>
+        <button id="clearAllInfoBoxes">Limpiar todos los cuadros</button>
+    </div>
+    
+    <input type="text" id="searchBox" placeholder="Buscar por IMEI o N° de Servicio..." />
+
+    <!-- Control de rango temporal agregado -->
+    <div id="timeFilter">
+        <label for="timeRange">Rango Temporal:</label>
+        <input type="range" id="timeRange" min="0" max="100" value="100">
+        <span id="timeLabel">Mover para filtrar</span>
+    </div>
+
+    <div id="legend">
+        - <strong>Clic derecho</strong>: Asignar Ícono<br>
+        - <strong>Doble clic</strong> en Número: Ver fechas (múltiples cuadros)<br>
+        - <strong>Desliza</strong> para filtrar por tiempo
+    </div>
+</div>
+
+<div id="cy"></div>
+
+<div id="infoBoxContainer"></div>
+
+<div id="contextMenu">
+    <button id="assignIcon">Asignar Ícono</button>
+</div>
+
+<script>
+var cytoscapeElements = [{"data": {"id": "num_967133918", "label": "N\u00b0 967133918", "tooltip": "Fechas y horas:\n21/04/2024 21:15:06\n12/07/2024 18:12:04\n06/09/2024 17:18:25\n16/09/2024 19:03:25\n19/09/2024 07:35:39\n13/11/2025 16:18:52"}, "classes": "numero"}, {"data": {"id": "imei_14586000476129", "label": "IMEI 14586000476129"}, "classes": "imei"}, {"data": {"id": "imei_354810074277140", "label": "IMEI 354810074277140"}, "classes": "imei"}, {"data": {"id": "imei_352161436151264", "label": "IMEI 352161436151264"}, "classes": "imei"}, {"data": {"id": "imei_351622119346084", "label": "IMEI 351622119346084"}, "classes": "imei"}, {"data": {"id": "imei_351949900241145", "label": "IMEI 351949900241145"}, "classes": "imei"}, {"data": {"source": "imei_14586000476129", "target": "num_967133918", "timestamp": 1713734106}}, {"data": {"source": "imei_354810074277140", "target": "num_967133918", "timestamp": 1720807924}}, {"data": {"source": "imei_352161436151264", "target": "num_967133918", "timestamp": 1725643105}}, {"data": {"source": "imei_354810074277140", "target": "num_967133918", "timestamp": 1726513405}}, {"data": {"source": "imei_351622119346084", "target": "num_967133918", "timestamp": 1726731339}}, {"data": {"source": "imei_351949900241145", "target": "num_967133918", "timestamp": 1763050732}}, {"data": {"id": "num_972923931", "label": "N\u00b0 972923931", "tooltip": "Fechas y horas:\n05/05/2024 14:51:08\n01/06/2024 16:21:26"}, "classes": "numero"}, {"data": {"id": "imei_351186794783425", "label": "IMEI 351186794783425"}, "classes": "imei"}, {"data": {"source": "imei_351186794783425", "target": "num_972923931", "timestamp": 1714920668}}, {"data": {"source": "imei_351622119346084", "target": "num_972923931", "timestamp": 1717258886}}, {"data": {"id": "num_967150203", "label": "N\u00b0 967150203", "tooltip": "Fechas y horas:\n13/05/2024 15:17:53\n13/05/2024 15:17:53\n13/05/2025 23:34:18\n13/05/2025 23:34:18\n14/05/2025 17:08:12\n14/05/2025 17:08:12\n15/05/2025 23:53:28\n15/05/2025 23:53:28\n16/05/2025 00:23:38\n16/05/2025 00:23:38"}, "classes": "numero"}, {"data": {"id": "imei_867805051453201", "label": "IMEI 867805051453201"}, "classes": "imei"}, {"data": {"id": "imei_359156948060600", "label": "IMEI 359156948060600"}, "classes": "imei"}, {"data": {"source": "imei_867805051453201", "target": "num_967150203", "timestamp": 1715613473}}, {"data": {"source": "imei_867805051453201", "target": "num_967150203", "timestamp": 1715613473}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747179258}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747179258}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747242492}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747242492}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747353208}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747353208}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747355018}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747355018}}, {"data": {"id": "num_903153685", "label": "N\u00b0 903153685", "tooltip": "Fechas y horas:\n25/06/2024 20:14:21\n25/06/2024 20:14:21\n25/06/2024 20:14:21\n27/06/2024 13:25:30\n27/06/2024 13:25:30\n27/06/2024 13:25:30\n03/07/2024 06:16:14\n03/07/2024 06:16:14\n03/07/2024 06:16:14"}, "classes": "numero"}, {"data": {"id": "imei_355903113844316", "label": "IMEI 355903113844316"}, "classes": "imei"}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719346461}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719346461}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719346461}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719494730}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719494730}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719494730}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719987374}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719987374}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719987374}}, {"data": {"id": "num_908670933", "label": "N\u00b0 908670933", "tooltip": "Fechas y horas:\n28/06/2024 19:48:41\n29/06/2024 16:10:55\n20/07/2024 21:18:56\n11/12/2024 01:53:27"}, "classes": "numero"}, {"data": {"id": "imei_863089055611528", "label": "IMEI 863089055611528"}, "classes": "imei"}, {"data": {"id": "imei_863214061800036", "label": "IMEI 863214061800036"}, "classes": "imei"}, {"data": {"id": "imei_353325953219346", "label": "IMEI 353325953219346"}, "classes": "imei"}, {"data": {"source": "imei_863089055611528", "target": "num_908670933", "timestamp": 1719604121}}, {"data": {"source": "imei_863214061800036", "target": "num_908670933", "timestamp": 1719677455}}, {"data": {"source": "imei_353325953219346", "target": "num_908670933", "timestamp": 1721510336}}, {"data": {"source": "imei_353325953219346", "target": "num_908670933", "timestamp": 1733882007}}, {"data": {"id": "num_926635698", "label": "N\u00b0 926635698", "tooltip": "Fechas y horas:\n25/07/2024 16:39:29\n25/07/2024 16:39:29\n25/07/2024 16:39:29\n02/09/2024 10:05:38\n02/09/2024 10:05:38\n02/09/2024 10:05:38\n19/09/2024 20:38:00\n19/09/2024 20:38:00\n19/09/2024 20:38:00"}, "classes": "numero"}, {"data": {"id": "imei_864286041615535", "label": "IMEI 864286041615535"}, "classes": "imei"}, {"data": {"id": "imei_351763103473110", "label": "IMEI 351763103473110"}, "classes": "imei"}, {"data": {"id": "imei_865244052299532", "label": "IMEI 865244052299532"}, "classes": "imei"}, {"data": {"source": "imei_864286041615535", "target": "num_926635698", "timestamp": 1721925569}}, {"data": {"source": "imei_864286041615535", "target": "num_926635698", "timestamp": 1721925569}}, {"data": {"source": "imei_864286041615535", "target": "num_926635698", "timestamp": 1721925569}}, {"data": {"source": "imei_351763103473110", "target": "num_926635698", "timestamp": 1725271538}}, {"data": {"source": "imei_351763103473110", "target": "num_926635698", "timestamp": 1725271538}}, {"data": {"source": "imei_351763103473110", "target": "num_926635698", "timestamp": 1725271538}}, {"data": {"source": "imei_865244052299532", "target": "num_926635698", "timestamp": 1726778280}}, {"data": {"source": "imei_865244052299532", "target": "num_926635698", "timestamp": 1726778280}}, {"data": {"source": "imei_865244052299532", "target": "num_926635698", "timestamp": 1726778280}}, {"data": {"id": "num_900454778", "label": "N\u00b0 900454778", "tooltip": "Fechas y horas:\n04/09/2025 17:08:11\n05/09/2025 06:25:38"}, "classes": "numero"}, {"data": {"id": "imei_356906110115142", "label": "IMEI 356906110115142"}, "classes": "imei"}, {"data": {"source": "imei_356906110115142", "target": "num_900454778", "timestamp": 1757005691}}, {"data": {"source": "imei_356906110115142", "target": "num_900454778", "timestamp": 1757053538}}, {"data": {"id": "num_904170777", "label": "N\u00b0 904170777", "tooltip": "Fechas y horas:\n21/04/2024 08:49:15\n23/04/2024 07:37:48\n02/05/2024 13:35:40\n06/05/2024 01:13:28\n24/05/2024 11:58:40\n26/05/2024 07:04:56\n07/06/2024 08:23:20\n07/06/2024 12:42:02\n04/07/2024 06:19:54\n09/11/2025 13:33:05"}, "classes": "numero"}, {"data": {"id": "imei_869060056287042", "label": "IMEI 869060056287042"}, "classes": "imei"}, {"data": {"id": "imei_350391901576214", "label": "IMEI 350391901576214"}, "classes": "imei"}, {"data": {"id": "imei_867569060452923", "label": "IMEI 867569060452923"}, "classes": "imei"}, {"data": {"source": "imei_351763103473110", "target": "num_904170777", "timestamp": 1713689355}}, {"data": {"source": "imei_351763103473110", "target": "num_904170777", "timestamp": 1713857868}}, {"data": {"source": "imei_351763103473110", "target": "num_904170777", "timestamp": 1714656940}}, {"data": {"source": "imei_351763103473110", "target": "num_904170777", "timestamp": 1714958008}}, {"data": {"source": "imei_351763103473110", "target": "num_904170777", "timestamp": 1716551920}}, {"data": {"source": "imei_351763103473110", "target": "num_904170777", "timestamp": 1716707096}}, {"data": {"source": "imei_869060056287042", "target": "num_904170777", "timestamp": 1717748600}}, {"data": {"source": "imei_350391901576214", "target": "num_904170777", "timestamp": 1717764122}}, {"data": {"source": "imei_863089055611528", "target": "num_904170777", "timestamp": 1720073994}}, {"data": {"source": "imei_867569060452923", "target": "num_904170777", "timestamp": 1762695185}}, {"data": {"id": "num_907069294", "label": "N\u00b0 907069294", "tooltip": "Fechas y horas:\n16/11/2024 07:40:34\n18/11/2024 15:44:28\n26/11/2024 22:58:33\n30/04/2025 14:01:06\n17/09/2025 17:38:34\n22/09/2025 15:52:00\n23/09/2025 12:50:31\n23/09/2025 18:48:30\n25/09/2025 13:10:45\n17/10/2025 15:08:51\n20/10/2025 22:30:06"}, "classes": "numero"}, {"data": {"id": "imei_355821551945363", "label": "IMEI 355821551945363"}, "classes": "imei"}, {"data": {"id": "imei_861793043821683", "label": "IMEI 861793043821683"}, "classes": "imei"}, {"data": {"id": "imei_358565100360262", "label": "IMEI 358565100360262"}, "classes": "imei"}, {"data": {"id": "imei_357674245401378", "label": "IMEI 357674245401378"}, "classes": "imei"}, {"data": {"id": "imei_865686041278656", "label": "IMEI 865686041278656"}, "classes": "imei"}, {"data": {"id": "imei_864171077575326", "label": "IMEI 864171077575326"}, "classes": "imei"}, {"data": {"id": "imei_358193779045351", "label": "IMEI 358193779045351"}, "classes": "imei"}, {"data": {"id": "imei_861092033365425", "label": "IMEI 861092033365425"}, "classes": "imei"}, {"data": {"id": "imei_359984986838524", "label": "IMEI 359984986838524"}, "classes": "imei"}, {"data": {"id": "imei_869644071257179", "label": "IMEI 869644071257179"}, "classes": "imei"}, {"data": {"source": "imei_355821551945363", "target": "num_907069294", "timestamp": 1731742834}}, {"data": {"source": "imei_861793043821683", "target": "num_907069294", "timestamp": 1731944668}}, {"data": {"source": "imei_355821551945363", "target": "num_907069294", "timestamp": 1732661913}}, {"data": {"source": "imei_358565100360262", "target": "num_907069294", "timestamp": 1746021666}}, {"data": {"source": "imei_357674245401378", "target": "num_907069294", "timestamp": 1758130714}}, {"data": {"source": "imei_865686041278656", "target": "num_907069294", "timestamp": 1758556320}}, {"data": {"source": "imei_864171077575326", "target": "num_907069294", "timestamp": 1758631831}}, {"data": {"source": "imei_358193779045351", "target": "num_907069294", "timestamp": 1758653310}}, {"data": {"source": "imei_861092033365425", "target": "num_907069294", "timestamp": 1758805845}}, {"data": {"source": "imei_359984986838524", "target": "num_907069294", "timestamp": 1760713731}}, {"data": {"source": "imei_869644071257179", "target": "num_907069294", "timestamp": 1760999406}}, {"data": {"id": "num_926468572", "label": "N\u00b0 926468572", "tooltip": "Fechas y horas:\n25/07/2025 13:56:26\n25/07/2025 13:57:22\n05/09/2025 18:21:41\n03/10/2025 11:50:37"}, "classes": "numero"}, {"data": {"id": "imei_352060483016216", "label": "IMEI 352060483016216"}, "classes": "imei"}, {"data": {"id": "imei_353614733016217", "label": "IMEI 353614733016217"}, "classes": "imei"}, {"data": {"id": "imei_864469066768534", "label": "IMEI 864469066768534"}, "classes": "imei"}, {"data": {"id": "imei_862563040143624", "label": "IMEI 862563040143624"}, "classes": "imei"}, {"data": {"source": "imei_352060483016216", "target": "num_926468572", "timestamp": 1753451786}}, {"data": {"source": "imei_353614733016217", "target": "num_926468572", "timestamp": 1753451842}}, {"data": {"source": "imei_864469066768534", "target": "num_926468572", "timestamp": 1757096501}}, {"data": {"source": "imei_862563040143624", "target": "num_926468572", "timestamp": 1759492237}}, {"data": {"id": "num_926934721", "label": "N\u00b0 926934721", "tooltip": "Fechas y horas:\n04/08/2025 17:20:23"}, "classes": "numero"}, {"data": {"id": "imei_860242060983068", "label": "IMEI 860242060983068"}, "classes": "imei"}, {"data": {"source": "imei_860242060983068", "target": "num_926934721", "timestamp": 1754328023}}, {"data": {"id": "num_934926905", "label": "N\u00b0 934926905", "tooltip": "Fechas y horas:\n07/03/2025 15:58:33\n12/03/2025 07:06:20\n16/03/2025 18:13:00\n18/03/2025 11:56:40\n09/07/2025 02:51:40\n09/07/2025 08:37:34\n19/09/2025 17:17:35"}, "classes": "numero"}, {"data": {"id": "imei_866789078379527", "label": "IMEI 866789078379527"}, "classes": "imei"}, {"data": {"id": "imei_861900069388196", "label": "IMEI 861900069388196"}, "classes": "imei"}, {"data": {"source": "imei_866789078379527", "target": "num_934926905", "timestamp": 1741363113}}, {"data": {"source": "imei_866789078379527", "target": "num_934926905", "timestamp": 1741763180}}, {"data": {"source": "imei_866789078379527", "target": "num_934926905", "timestamp": 1742148780}}, {"data": {"source": "imei_866789078379527", "target": "num_934926905", "timestamp": 1742299000}}, {"data": {"source": "imei_861900069388196", "target": "num_934926905", "timestamp": 1752029500}}, {"data": {"source": "imei_866789078379527", "target": "num_934926905", "timestamp": 1752050254}}, {"data": {"source": "imei_866789078379527", "target": "num_934926905", "timestamp": 1758302255}}, {"data": {"id": "num_944663740", "label": "N\u00b0 944663740", "tooltip": "Fechas y horas:\n27/08/2025 20:03:34\n27/08/2025 20:03:34\n05/09/2025 13:23:22\n05/09/2025 13:23:22"}, "classes": "numero"}, {"data": {"id": "imei_357790163045995", "label": "IMEI 357790163045995"}, "classes": "imei"}, {"data": {"id": "imei_865244058397454", "label": "IMEI 865244058397454"}, "classes": "imei"}, {"data": {"source": "imei_357790163045995", "target": "num_944663740", "timestamp": 1756325014}}, {"data": {"source": "imei_357790163045995", "target": "num_944663740", "timestamp": 1756325014}}, {"data": {"source": "imei_865244058397454", "target": "num_944663740", "timestamp": 1757078602}}, {"data": {"source": "imei_865244058397454", "target": "num_944663740", "timestamp": 1757078602}}, {"data": {"id": "num_947023741", "label": "N\u00b0 947023741", "tooltip": "Fechas y horas:\n23/09/2025 17:11:09\n23/09/2025 17:11:09\n25/09/2025 13:21:05\n25/09/2025 13:21:05\n13/11/2025 20:43:53\n13/11/2025 20:43:53"}, "classes": "numero"}, {"data": {"id": "imei_3215689652023", "label": "IMEI 3215689652023"}, "classes": "imei"}, {"data": {"id": "imei_869582062288623", "label": "IMEI 869582062288623"}, "classes": "imei"}, {"data": {"source": "imei_3215689652023", "target": "num_947023741", "timestamp": 1758647469}}, {"data": {"source": "imei_3215689652023", "target": "num_947023741", "timestamp": 1758647469}}, {"data": {"source": "imei_869582062288623", "target": "num_947023741", "timestamp": 1758806465}}, {"data": {"source": "imei_869582062288623", "target": "num_947023741", "timestamp": 1758806465}}, {"data": {"source": "imei_357790163045995", "target": "num_947023741", "timestamp": 1763066633}}, {"data": {"source": "imei_357790163045995", "target": "num_947023741", "timestamp": 1763066633}}, {"data": {"id": "num_948496700", "label": "N\u00b0 948496700", "tooltip": "Fechas y horas:\n03/06/2024 14:36:52\n05/06/2024 09:01:03\n10/06/2024 09:38:35"}, "classes": "numero"}, {"data": {"id": "imei_354136095025643", "label": "IMEI 354136095025643"}, "classes": "imei"}, {"data": {"source": "imei_350391901576214", "target": "num_948496700", "timestamp": 1717425412}}, {"data": {"source": "imei_354136095025643", "target": "num_948496700", "timestamp": 1717578063}}, {"data": {"source": "imei_351763103473110", "target": "num_948496700", "timestamp": 1718012315}}, {"data": {"id": "num_967412572", "label": "N\u00b0 967412572", "tooltip": "Fechas y horas:\n01/06/2025 17:12:40\n09/07/2025 14:33:07\n30/08/2025 00:19:29\n30/08/2025 13:39:59\n30/08/2025 13:41:25\n13/10/2025 22:06:36\n13/10/2025 22:10:16"}, "classes": "numero"}, {"data": {"id": "imei_356406118366631", "label": "IMEI 356406118366631"}, "classes": "imei"}, {"data": {"id": "imei_866788045691428", "label": "IMEI 866788045691428"}, "classes": "imei"}, {"data": {"id": "imei_866788045234088", "label": "IMEI 866788045234088"}, "classes": "imei"}, {"data": {"id": "imei_868576045594298", "label": "IMEI 868576045594298"}, "classes": "imei"}, {"data": {"source": "imei_356406118366631", "target": "num_967412572", "timestamp": 1748797960}}, {"data": {"source": "imei_866788045691428", "target": "num_967412572", "timestamp": 1752071587}}, {"data": {"source": "imei_866789078379527", "target": "num_967412572", "timestamp": 1756513169}}, {"data": {"source": "imei_866788045234088", "target": "num_967412572", "timestamp": 1756561199}}, {"data": {"source": "imei_866788045691428", "target": "num_967412572", "timestamp": 1756561285}}, {"data": {"source": "imei_866788045691428", "target": "num_967412572", "timestamp": 1760393196}}, {"data": {"source": "imei_868576045594298", "target": "num_967412572", "timestamp": 1760393416}}, {"data": {"id": "num_971183188", "label": "N\u00b0 971183188", "tooltip": "Fechas y horas:\n30/05/2025 10:50:09\n30/05/2025 10:51:52\n30/05/2025 11:20:08"}, "classes": "numero"}, {"data": {"id": "imei_860306059186338", "label": "IMEI 860306059186338"}, "classes": "imei"}, {"data": {"id": "imei_860306059186320", "label": "IMEI 860306059186320"}, "classes": "imei"}, {"data": {"id": "imei_357790163045987", "label": "IMEI 357790163045987"}, "classes": "imei"}, {"data": {"source": "imei_860306059186338", "target": "num_971183188", "timestamp": 1748602209}}, {"data": {"source": "imei_860306059186320", "target": "num_971183188", "timestamp": 1748602312}}, {"data": {"source": "imei_357790163045987", "target": "num_971183188", "timestamp": 1748604008}}, {"data": {"id": "num_977301357", "label": "N\u00b0 977301357", "tooltip": "Fechas y horas:\n10/10/2024 20:39:48\n31/10/2024 20:44:34\n15/11/2024 13:58:54\n27/11/2024 17:02:23\n03/12/2024 10:04:39\n07/12/2024 12:35:34\n01/08/2025 08:00:58\n05/08/2025 17:55:13\n20/09/2025 11:54:50\n22/09/2025 14:50:30\n24/09/2025 12:44:40\n28/09/2025 00:04:27"}, "classes": "numero"}, {"data": {"id": "imei_357494915262889", "label": "IMEI 357494915262889"}, "classes": "imei"}, {"data": {"id": "imei_864948063734573", "label": "IMEI 864948063734573"}, "classes": "imei"}, {"data": {"source": "imei_357494915262889", "target": "num_977301357", "timestamp": 1728592788}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1730407474}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1731679134}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1732726943}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1733220279}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1733574934}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1754035258}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1754416513}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1758369290}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1758552630}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1758717880}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1759017867}}, {"data": {"id": "num_907869485", "label": "N\u00b0 907869485", "tooltip": "Fechas y horas:\n08/11/2024 18:32:34\n26/01/2025 19:26:03\n14/03/2025 12:12:04\n03/04/2025 20:55:47\n20/05/2025 22:12:53\n28/05/2025 19:51:01\n06/06/2025 06:28:55\n18/06/2025 11:12:11\n04/07/2025 15:04:13\n08/07/2025 19:00:07\n14/07/2025 13:36:59\n22/07/2025 20:41:07\n13/08/2025 18:35:21\n01/09/2025 16:11:56\n20/09/2025 10:38:40\n30/09/2025 03:48:42\n02/10/2025 14:55:20\n05/10/2025 04:00:33\n10/10/2025 10:38:30\n20/10/2025 01:40:19\n24/10/2025 15:19:37\n29/10/2025 22:33:28\n03/11/2025 13:23:40\n13/11/2025 15:48:10\n20/11/2025 17:01:45"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1731090754}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1737919563}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1741954324}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1743713747}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1747779173}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1748461861}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1749191335}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1750245131}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1751641453}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1752001207}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1752500219}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1753216867}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1755110121}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1756743116}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1758364720}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1759204122}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1759416920}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1759636833}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1760092710}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1760924419}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1761319177}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1761777208}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1762176220}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1763048890}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1763658105}}, {"data": {"id": "num_939738760", "label": "N\u00b0 939738760", "tooltip": "Fechas y horas:\n23/07/2025 08:25:25\n05/09/2025 13:33:03\n10/11/2025 07:38:11"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_939738760", "timestamp": 1753259125}}, {"data": {"source": "imei_865244058397454", "target": "num_939738760", "timestamp": 1757079183}}, {"data": {"source": "imei_357790163045995", "target": "num_939738760", "timestamp": 1762760291}}, {"data": {"id": "num_917238271", "label": "N\u00b0 917238271", "tooltip": "Fechas y horas:\n07/08/2025 20:41:06\n20/08/2025 15:28:42\n10/11/2025 07:31:39"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_917238271", "timestamp": 1754599266}}, {"data": {"source": "imei_865244058397454", "target": "num_917238271", "timestamp": 1755703722}}, {"data": {"source": "imei_357790163045995", "target": "num_917238271", "timestamp": 1762759899}}, {"data": {"id": "num_944664038", "label": "N\u00b0 944664038", "tooltip": "Fechas y horas:\n20/08/2025 15:15:54\n10/11/2025 07:40:20"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_944664038", "timestamp": 1755702954}}, {"data": {"source": "imei_357790163045995", "target": "num_944664038", "timestamp": 1762760420}}, {"data": {"id": "num_920243767", "label": "N\u00b0 920243767", "tooltip": "Fechas y horas:\n08/07/2025 18:47:08"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_920243767", "timestamp": 1752000428}}, {"data": {"id": "num_906947645", "label": "N\u00b0 906947645", "tooltip": "Fechas y horas:\n12/06/2025 18:38:33"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_906947645", "timestamp": 1749753513}}, {"data": {"id": "num_996186705", "label": "N\u00b0 996186705", "tooltip": "Fechas y horas:\n04/06/2025 11:58:35\n06/06/2025 12:07:12\n10/11/2025 07:30:53"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_996186705", "timestamp": 1749038315}}, {"data": {"source": "imei_357790163045995", "target": "num_996186705", "timestamp": 1749211632}}, {"data": {"source": "imei_357790163045995", "target": "num_996186705", "timestamp": 1762759853}}, {"data": {"id": "num_955235017", "label": "N\u00b0 955235017", "tooltip": "Fechas y horas:\n03/06/2025 09:39:51"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_955235017", "timestamp": 1748943591}}, {"data": {"id": "num_991777528", "label": "N\u00b0 991777528", "tooltip": "Fechas y horas:\n06/03/2025 13:09:38\n25/03/2025 08:31:01"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_991777528", "timestamp": 1741266578}}, {"data": {"source": "imei_865244058397454", "target": "num_991777528", "timestamp": 1742891461}}, {"data": {"id": "num_939971623", "label": "N\u00b0 939971623", "tooltip": "Fechas y horas:\n24/03/2025 08:54:19"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_939971623", "timestamp": 1742806459}}, {"data": {"id": "num_972506085", "label": "N\u00b0 972506085", "tooltip": "Fechas y horas:\n15/10/2024 12:36:49"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_972506085", "timestamp": 1728995809}}, {"data": {"id": "num_904508110", "label": "N\u00b0 904508110", "tooltip": "Fechas y horas:\n20/09/2024 19:23:58"}, "classes": "numero"}, {"data": {"source": "imei_865244058397454", "target": "num_904508110", "timestamp": 1726860238}}, {"data": {"id": "num_935028366", "label": "N\u00b0 935028366", "tooltip": "Fechas y horas:\n23/09/2025 12:52:53"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_935028366", "timestamp": 1758631973}}, {"data": {"id": "num_907471800", "label": "N\u00b0 907471800", "tooltip": "Fechas y horas:\n19/08/2025 18:58:19\n27/08/2025 17:30:06\n31/08/2025 13:18:13\n04/09/2025 06:42:56\n06/09/2025 16:19:25\n11/09/2025 20:08:49\n10/11/2025 07:37:10"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_907471800", "timestamp": 1755629899}}, {"data": {"source": "imei_869582062288623", "target": "num_907471800", "timestamp": 1756315806}}, {"data": {"source": "imei_869582062288623", "target": "num_907471800", "timestamp": 1756646293}}, {"data": {"source": "imei_869582062288623", "target": "num_907471800", "timestamp": 1756968176}}, {"data": {"source": "imei_869582062288623", "target": "num_907471800", "timestamp": 1757175565}}, {"data": {"source": "imei_869582062288623", "target": "num_907471800", "timestamp": 1757621329}}, {"data": {"source": "imei_357790163045995", "target": "num_907471800", "timestamp": 1762760230}}, {"data": {"id": "num_933405625", "label": "N\u00b0 933405625", "tooltip": "Fechas y horas:\n14/08/2025 18:47:07\n10/11/2025 07:32:27"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_933405625", "timestamp": 1755197227}}, {"data": {"source": "imei_357790163045995", "target": "num_933405625", "timestamp": 1762759947}}, {"data": {"id": "num_931007430", "label": "N\u00b0 931007430", "tooltip": "Fechas y horas:\n16/07/2025 11:19:56\n16/08/2025 14:57:49"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_931007430", "timestamp": 1752664796}}, {"data": {"source": "imei_357790163045995", "target": "num_931007430", "timestamp": 1755356269}}, {"data": {"id": "num_967552997", "label": "N\u00b0 967552997", "tooltip": "Fechas y horas:\n02/07/2025 19:07:18"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_967552997", "timestamp": 1751483238}}, {"data": {"id": "num_987389783", "label": "N\u00b0 987389783", "tooltip": "Fechas y horas:\n14/06/2025 01:06:46"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_987389783", "timestamp": 1749863206}}, {"data": {"id": "num_915115634", "label": "N\u00b0 915115634", "tooltip": "Fechas y horas:\n13/06/2025 14:20:40"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_915115634", "timestamp": 1749824440}}, {"data": {"id": "num_980446908", "label": "N\u00b0 980446908", "tooltip": "Fechas y horas:\n21/04/2024 00:58:57"}, "classes": "numero"}, {"data": {"source": "imei_869582062288623", "target": "num_980446908", "timestamp": 1713661137}}, {"data": {"id": "num_969231516", "label": "N\u00b0 969231516", "tooltip": "Fechas y horas:\n13/11/2025 20:42:40"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_969231516", "timestamp": 1763066560}}, {"data": {"id": "num_912162684", "label": "N\u00b0 912162684", "tooltip": "Fechas y horas:\n13/11/2025 20:36:19"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_912162684", "timestamp": 1763066179}}, {"data": {"id": "num_938301829", "label": "N\u00b0 938301829", "tooltip": "Fechas y horas:\n10/11/2025 07:38:35"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_938301829", "timestamp": 1762760315}}, {"data": {"id": "num_937408389", "label": "N\u00b0 937408389", "tooltip": "Fechas y horas:\n10/11/2025 07:37:38"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_937408389", "timestamp": 1762760258}}, {"data": {"id": "num_936773483", "label": "N\u00b0 936773483", "tooltip": "Fechas y horas:\n10/11/2025 07:36:21"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_936773483", "timestamp": 1762760181}}, {"data": {"id": "num_930383918", "label": "N\u00b0 930383918", "tooltip": "Fechas y horas:\n09/11/2025 12:58:19"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_930383918", "timestamp": 1762693099}}, {"data": {"id": "num_912523531", "label": "N\u00b0 912523531", "tooltip": "Fechas y horas:\n05/11/2025 10:32:04\n07/11/2025 00:18:47"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_912523531", "timestamp": 1762338724}}, {"data": {"source": "imei_357790163045995", "target": "num_912523531", "timestamp": 1762474727}}, {"data": {"id": "num_954982945", "label": "N\u00b0 954982945", "tooltip": "Fechas y horas:\n01/10/2025 08:50:28"}, "classes": "numero"}, {"data": {"source": "imei_357790163045995", "target": "num_954982945", "timestamp": 1759308628}}, {"data": {"id": "num_947023419", "label": "N\u00b0 947023419", "tooltip": "Fechas y horas:\n23/09/2025 17:33:38"}, "classes": "numero"}, {"data": {"source": "imei_3215689652023", "target": "num_947023419", "timestamp": 1758648818}}];
+
+document.addEventListener('DOMContentLoaded', function() {
+    var cy = cytoscape({
+        container: document.getElementById('cy'),
+        elements: cytoscapeElements,
+        style: [
+            {
+                selector: 'node',
+                style: {
+                    'label': 'data(label)',
+                    'text-valign': 'bottom',
+                    'text-halign': 'center',
+                    'text-margin-y': 5, 
+                    'color': '#333',
+                    'font-size': 13,
+                    'background-color': '#f0f0f0',
+                    'background-fit': 'cover',
+                    'border-color': '#ffffff', 
+                    'border-width': 2,
+                    'width': 50, 
+                    'height': 50,
+                    'display': 'element'
+                }
+            },
+            {
+                selector: '.numero',
+                style: {
+                    'background-color': '#FFA07A', 
+                    'background-image': 'icons/numero.png',
+                    'shape': 'ellipse'
+                }
+            },
+            {
+                selector: '.imei',
+                style: {
+                    'background-color': '#87CEFA', 
+                    'background-image': 'icons/imei.png',
+                    'shape': 'ellipse'
+                }
+            },
+            {
+                selector: 'edge',
+                style: {
+                    'width': 1,
+                    'line-color': '#999999',
+                    'opacity': 0.6, 
+                    'curve-style': 'bezier',
+                    'target-arrow-shape': 'none',
+                    'display': 'element'
+                }
+            },
+            {
+                selector: '.highlight',
+                style: {
+                    'border-width': 4,
+                    'border-color': '#00FFFF', 
+                    'background-color': '#FFFACD', 
+                    'transition-property': 'border-width, border-color, background-color',
+                    'transition-duration': '0.4s'
+                }
+            }
+        ],
+        layout: {
+            name: 'cose', 
+            animate: true,
+            padding: 80,
+            gravity: 1,
+            edgeElasticity: 0.1,
+            nodeRepulsion: 30000 
+        },
+        wheelSensitivity: 2.01 
+    });
+
+    // ============================================================
+    // LÓGICA DE FILTRO TEMPORAL - FUSIÓN DE CÓDIGO
+    // ============================================================
+    var slider = document.getElementById('timeRange');
+    var timeLabel = document.getElementById('timeLabel');
+    
+    // Inicializar el filtro temporal después de que Cytoscape esté listo
+    setTimeout(function() {
+        var edges = cy.edges();
+        var timestamps = edges.map(function(e) {
+            var ts = e.data('timestamp');
+            return (ts !== undefined && ts !== null && ts > 0) ? ts : null;
+        }).filter(function(t) { return t !== null; });
+        
+        if (timestamps.length > 0) {
+            var minT = Math.min(...timestamps);
+            var maxT = Math.max(...timestamps);
+            
+            // Configurar el slider con valores reales de timestamp
+            slider.min = minT;
+            slider.max = maxT;
+            slider.value = maxT;
+            
+            // Actualizar la etiqueta con la fecha inicial
+            var dateStr = new Date(maxT * 1000).toLocaleDateString();
+            timeLabel.textContent = "Mostrando todo hasta: " + dateStr;
+            
+            console.log('Filtro temporal configurado:', {
+                min: new Date(minT * 1000).toLocaleString(),
+                max: new Date(maxT * 1000).toLocaleString(),
+                edges: edges.length,
+                conTimestamp: timestamps.length
+            });
+        } else {
+            // Si no hay timestamps, deshabilitar el slider
+            slider.disabled = true;
+            timeLabel.textContent = "No hay datos temporales disponibles";
+            console.log('No se encontraron timestamps en los edges');
+        }
+    }, 500); // Pequeño delay para asegurar que Cytoscape esté completamente cargado
+
+    // Event listener para el filtro temporal
+    slider.addEventListener('input', function() {
+        var val = parseInt(this.value);
+        var dateStr = new Date(val * 1000).toLocaleDateString();
+        timeLabel.textContent = "Mostrando hasta: " + dateStr;
+
+        // Aplicar el filtro usando batch para mejor rendimiento
+        cy.batch(function() {
+            cy.edges().forEach(function(edge) {
+                var edgeTimestamp = edge.data('timestamp');
+                
+                if (edgeTimestamp !== undefined && edgeTimestamp !== null) {
+                    if (edgeTimestamp <= val) {
+                        edge.style('display', 'element');
+                        // Mostrar los nodos conectados
+                        edge.source().style('display', 'element');
+                        edge.target().style('display', 'element');
+                    } else {
+                        edge.style('display', 'none');
+                        // Verificar si los nodos tienen otras conexiones visibles
+                        var source = edge.source();
+                        var target = edge.target();
+                        
+                        // Ocultar nodos si no tienen más conexiones visibles
+                        var sourceVisibleEdges = source.connectedEdges().filter(function(e) {
+                            return e.style('display') === 'element';
+                        });
+                        
+                        var targetVisibleEdges = target.connectedEdges().filter(function(e) {
+                            return e.style('display') === 'element';
+                        });
+                        
+                        if (sourceVisibleEdges.length === 0) {
+                            source.style('display', 'none');
+                        }
+                        
+                        if (targetVisibleEdges.length === 0) {
+                            target.style('display', 'none');
+                        }
+                    }
+                }
+            });
+        });
+        
+        // Reaplicar layout para ajustar la visualización
+        cy.layout({ name: 'cose', animate: true, padding: 80 }).run();
+    });
+
+    // Inicialización de Automove y Controles 
+    var automoveEnabled = true;
+    var automoveRule = cy.automove({ nodesMatching: cy.nodes(), reposition: 'drag', dragWith: cy.edges() });
+
+    document.getElementById('toggleAutomove').addEventListener('click', function() {
+        automoveEnabled = !automoveEnabled;
+        automoveRule.enabled(automoveEnabled);
+        this.textContent = automoveEnabled ? 'Desactivar movimiento en grupo' : 'Activar movimiento en grupo';
+    });
+
+    document.getElementById('reLayout').addEventListener('click', function() { 
+        cy.layout({ name: 'cose', animate: true }).run(); 
+    });
+    
+    // Botón para limpiar todos los infoBoxes
+    document.getElementById('clearAllInfoBoxes').addEventListener('click', function() {
+        var container = document.getElementById('infoBoxContainer');
+        container.innerHTML = '';
+        console.log('Todos los cuadros de información han sido eliminados');
+    });
+
+    // ============================================================
+    // MEJORA 1: SISTEMA DE MÚLTIPLES INFOBOXES
+    // ============================================================
+    var infoBoxCounter = 0;
+    var infoBoxContainer = document.getElementById('infoBoxContainer');
+    
+    // Función para hacer arrastrable un infoBox
+    function makeInfoBoxDraggable(element, handle) {
+        var isDragging = false;
+        var offsetX, offsetY;
+        
+        handle.onmousedown = function(e) {
+            e.preventDefault();
+            isDragging = true;
+            offsetX = e.clientX - element.getBoundingClientRect().left;
+            offsetY = e.clientY - element.getBoundingClientRect().top;
+            element.style.cursor = 'grabbing';
+            document.addEventListener('mousemove', elementDrag);
+            document.addEventListener('mouseup', closeDrag);
+        };
+        
+        function elementDrag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            element.style.left = (e.clientX - offsetX) + 'px';
+            element.style.top = (e.clientY - offsetY) + 'px';
+        }
+        
+        function closeDrag() {
+            isDragging = false;
+            element.style.cursor = 'default';
+            document.removeEventListener('mousemove', elementDrag);
+            document.removeEventListener('mouseup', closeDrag);
+        }
+    }
+
+    // MEJORA 2: CREAR INFOBOX CON AUTO-AJUSTE DE ANCHO
+    cy.on('dbltap', 'node.numero', function(evt) {
+        var node = evt.target;
+        var label = node.data('label') || 'Número';
+        var tooltip = node.data('tooltip') || '';
+        var fechas = tooltip.split('\n');
+        
+        // Crear nuevo infoBox
+        var box = document.createElement('div');
+        infoBoxCounter++;
+        box.id = 'infoBox_' + infoBoxCounter;
+        box.className = 'infoBox-class';
+        
+        // MEJORA 2: Construir contenido dinámicamente
+        var htmlContent = '<span class="close" onclick="document.getElementById(\'' + box.id + '\').remove()">✕</span>';
+        htmlContent += '<h3 class="infoBoxHeader">' + label + '</h3><ul>';
+        
+        // Contar fechas válidas para ajustar tamaño
+        var fechasValidas = 0;
+        for (var i = 0; i < fechas.length; i++) {
+            if (fechas[i].trim().length > 0 && !fechas[i].startsWith('Fechas')) {
+                htmlContent += '<li>' + fechas[i] + '</li>';
+                fechasValidas++;
+            }
+        }
+        
+        // Si no hay fechas válidas
+        if (fechasValidas === 0) {
+            htmlContent += '<li>No hay fechas registradas</li>';
+        }
+        
+        htmlContent += '</ul>';
+        box.innerHTML = htmlContent;
+        
+        // Agregar al contenedor
+        infoBoxContainer.appendChild(box);
+        
+        // MEJORA 2: Posicionamiento inteligente
+        // Calcula posición para no superponerse con otros infoBoxes
+        var topOffset = 50 + (infoBoxCounter * 20) % 150;
+        var leftOffset = 50 + (infoBoxCounter * 30) % 200;
+        
+        box.style.top = topOffset + 'px';
+        box.style.left = leftOffset + 'px';
+        
+        // MEJORA 2: Auto-ajuste adicional basado en contenido
+        // Si hay muchas fechas, limitar altura y agregar scroll
+        if (fechasValidas > 8) {
+            box.style.maxHeight = '400px';
+            box.querySelector('ul').style.maxHeight = '300px';
+            box.querySelector('ul').style.overflowY = 'scroll';
+        }
+        
+        // Si el contenido es muy ancho, ajustar máximo
+        var contenidoAncho = label.length * 8; // Estimación aproximada
+        if (contenidoAncho > 500) {
+            box.style.maxWidth = '500px';
+            box.style.wordWrap = 'break-word';
+        }
+        
+        // Hacer arrastrable
+        var header = box.querySelector('.infoBoxHeader');
+        makeInfoBoxDraggable(box, header);
+        
+        // Log para depuración
+        console.log('InfoBox creado:', box.id, 'Fechas:', fechasValidas);
+    });
+
+    // ============================================================
+    // LÓGICA DE BÚSQUEDA Y RESALTADO 
+    // ============================================================
+    var searchBox = document.getElementById('searchBox');
+    searchBox.addEventListener('keyup', function() {
+        var query = this.value.toUpperCase().trim();
+        cy.elements().removeClass('highlight'); 
+
+        if (query.length > 0) {
+            var matchingNodes = cy.nodes().filter(function(node) {
+                var label = node.data('label') || '';
+                return label.toUpperCase().includes(query);
+            });
+
+            if (matchingNodes.length > 0) {
+                matchingNodes.addClass('highlight'); 
+                
+                // Centra la vista en los nodos encontrados
+                cy.animate({ 
+                    fit: { 
+                        eles: matchingNodes, 
+                        padding: 100 
+                    }, 
+                    duration: 400 
+                });
+            } else {
+                cy.animate({ zoom: cy.zoom(), pan: cy.pan(), duration: 400 }); 
+            }
+        } else {
+            cy.animate({ fit: true, duration: 400 }); 
+        }
+    });
+    
+    // ============================================================
+    // LÓGICA DE MENÚ CONTEXTUAL (CLIC DERECHO)
+    // ============================================================
+    var contextMenu = document.getElementById('contextMenu');
+    var currentNode = null;
+
+    cy.on('cxttap', 'node', function(evt) {
+        evt.preventDefault();
+        currentNode = evt.target;
+        var cyOffset = document.getElementById('cy').getBoundingClientRect();
+
+        var x = evt.renderedPosition.x + cyOffset.left;
+        var y = evt.renderedPosition.y + cyOffset.top;
+        
+        contextMenu.style.left = x + 'px';
+        contextMenu.style.top = y + 'px';
+        contextMenu.style.display = 'block';
+    });
+
+    // Ocultar menú al hacer clic en cualquier lugar
+    cy.on('tap', function(evt) {
+        if (evt.target === cy || evt.target.isEdge()) {
+            contextMenu.style.display = 'none';
+        }
+    });
+
+    // Ocultar menú al hacer scroll/zoom
+    document.getElementById('cy').addEventListener('wheel', function() {
+        contextMenu.style.display = 'none';
+    });
+
+    // Asignar ícono
+    document.getElementById('assignIcon').addEventListener('click', function() {
+        contextMenu.style.display = 'none';
+
+        if (currentNode) {
+            var iconUrl = prompt(
+                "Introduce la URL de la imagen (PNG/JPG) para el nodo " + currentNode.data('label') + ":",
+                "icons/new_icon.png"
+            );
+            
+            if (iconUrl) {
+                currentNode.style({
+                    'background-image': iconUrl,
+                    'background-fit': 'cover',
+                    'shape': 'ellipse'
+                });
+                alert("Ícono asignado a " + currentNode.data('label') + " (temporalmente).");
+            }
+            currentNode = null;
+        }
+    });
+    
+    // ============================================================
+    // FUNCIÓN ADICIONAL: CERRAR TODOS LOS INFOBOXES CON ESC
+    // ============================================================
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            var container = document.getElementById('infoBoxContainer');
+            container.innerHTML = '';
+            console.log('Todos los cuadros cerrados (tecla ESC)');
+        }
+    });
+});
+</script>
+</body>
+</html>

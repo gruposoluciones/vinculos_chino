@@ -1,0 +1,672 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8" />
+    <title>Reporte IMEI - Visualización de Vinculaciones</title>
+    <script src="https://unpkg.com/cytoscape/dist/cytoscape.min.js"></script>
+    <script src="https://unpkg.com/cytoscape-automove/cytoscape-automove.js"></script>
+    <style>
+        body { 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; 
+            padding: 0; 
+            background-color: #f7f7f7; 
+            overflow: hidden; 
+        }
+        
+        #topbar { 
+            margin-bottom: 8px; 
+            display: flex; 
+            justify-content: center;
+            align-items: center;
+            padding: 12px 20px; 
+            border-bottom: 2px solid #e0e0e0; 
+            background-color: #ffffff;
+            position: relative; 
+        }
+        
+        #cy {
+            width: 100%;
+            height: 750px;
+            border: 1px solid #dcdcdc;
+            position: relative;
+            background-color: #ffffff; 
+        }
+        
+        #searchBox {
+            padding: 10px 15px; 
+            border: 1px solid #007bff; 
+            border-radius: 25px; 
+            margin: 0 40px; 
+            width: 450px; 
+            font-size: 15px;
+            transition: all 0.3s;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.05);
+        }
+        
+        #searchBox:focus {
+            border-color: #0056b3; 
+            box-shadow: 0 0 8px rgba(0, 123, 255, 0.3);
+            outline: none;
+        }
+        
+        #controls, #legend {
+            position: absolute;
+            top: 50%; 
+            transform: translateY(-50%);
+            white-space: nowrap; 
+        }
+        
+        #controls {
+            left: 20px; 
+        }
+        
+        #legend {
+            right: 20px; 
+            max-width: 300px;
+            text-align: right;
+            font-size: 13px;
+            color: #555;
+        }
+        
+        #controls button {
+            background-color: #007bff;
+            color: white;
+            border: none;
+            padding: 8px 15px;
+            margin-left: 10px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background-color 0.3s;
+        }
+        
+        #controls button:hover {
+            background-color: #0056b3;
+        }
+
+        #infoBoxContainer {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        
+        .infoBox-class {
+            position: absolute !important;
+            background: #fff;
+            border: 2px solid #007bff;
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+            z-index: 100;
+            pointer-events: auto;
+            min-width: 250px;
+            max-width: 600px;
+            width: auto !important;
+            height: auto !important;
+            font-size: 13px;
+            line-height: 1.4;
+        }
+        
+        .infoBox-class h3 {
+            margin: 0 0 10px 0;
+            padding-right: 25px; 
+            font-size: 16px;
+            color: #007bff;
+            cursor: move; 
+            user-select: none; 
+            border-bottom: 1px solid #e0e0e0;
+            padding-bottom: 8px;
+        }
+        
+        .infoBox-class .content {
+            margin: 10px 0;
+        }
+        
+        .infoBox-class .stats {
+            background: #f8f9fa;
+            padding: 8px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+        }
+        
+        .infoBox-class ul {
+            margin: 5px 0;
+            padding-left: 20px;
+            list-style-type: square;
+            overflow-y: auto;
+            max-height: 200px; 
+        }
+        
+        .infoBox-class li {
+            margin-bottom: 5px;
+            white-space: nowrap; 
+        }
+        
+        .infoBox-class .close {
+            cursor: pointer;
+            color: #888;
+            position: absolute;
+            top: 10px;
+            right: 10px;
+            font-size: 18px;
+            font-weight: bold;
+            z-index: 101;
+        }
+        
+        .infoBox-class .close:hover {
+            color: #ff0000;
+        }
+
+        #contextMenu {
+            position: absolute; 
+            background: #fff; 
+            border: 1px solid #ccc; 
+            border-radius: 6px; 
+            box-shadow: 0 6px 16px rgba(0,0,0,0.2); 
+            z-index: 1000; 
+            display: none; 
+            min-width: 220px; 
+            padding: 5px 0;
+            pointer-events: auto;
+        }
+        
+        #contextMenu button {
+            display: flex; 
+            align-items: center; 
+            width: 100%; 
+            padding: 10px 15px; 
+            text-align: left;
+            background: none; 
+            border: none; 
+            cursor: pointer; 
+            font-size: 14px; 
+            color: #333;
+        }
+        
+        #contextMenu button::before {
+            content: url('icons/new_icon.png'); 
+            width: 16px; 
+            height: 16px; 
+            margin-right: 10px;
+            display: inline-block;
+        }
+        
+        #contextMenu button:hover { 
+            background: #e9ecef; 
+        }
+
+        #stats {
+            position: fixed;
+            bottom: 20px;
+            left: 20px;
+            background: rgba(255, 255, 255, 0.9);
+            padding: 10px 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            font-size: 12px;
+            z-index: 1000;
+            pointer-events: none;
+        }
+        
+        .badge {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 12px;
+            font-size: 11px;
+            font-weight: bold;
+            margin-left: 5px;
+        }
+        
+        .badge-primary {
+            background: #007bff;
+            color: white;
+        }
+        
+        .badge-success {
+            background: #28a745;
+            color: white;
+        }
+        
+        .badge-warning {
+            background: #ffc107;
+            color: #212529;
+        }
+    </style>
+</head>
+<body>
+
+<div id="topbar">
+    <div id="controls">
+        <button id="toggleAutomove">Desactivar movimiento en grupo</button>
+        <button id="reLayout">Reaplicar layout</button>
+        <button id="clearAllInfoBoxes">Limpiar todos los cuadros</button>
+    </div>
+    
+    <input type="text" id="searchBox" placeholder="Buscar por IMEI o N° de Servicio..." />
+
+    <div id="legend">
+        - <strong>Clic derecho</strong>: Asignar Ícono<br>
+        - <strong>Doble clic</strong> en arista: Ver detalles de vinculación<br>
+        - <strong>Doble clic</strong> en nodo: Ver estadísticas
+    </div>
+</div>
+
+<div id="cy"></div>
+<div id="infoBoxContainer"></div>
+<div id="contextMenu">
+    <button id="assignIcon">Asignar Ícono</button>
+</div>
+<div id="stats">
+    Cargando estadísticas...
+</div>
+
+<script>
+var cytoscapeElements = [{"data": {"id": "num_967133918", "label": "N\u00b0 967133918", "tooltip": "\ud83d\udcf1 N\u00famero: 967133918\n\ud83d\udcca Total vinculaciones: 6\n\ud83d\udcc5 \u00daltimas fechas:\n21/04/2024 21:15:06\n12/07/2024 18:12:04\n06/09/2024 17:18:25\n16/09/2024 19:03:25\n19/09/2024 07:35:39\n13/11/2025 16:18:52", "total_registros": 6}, "classes": "numero"}, {"data": {"id": "num_972923931", "label": "N\u00b0 972923931", "tooltip": "\ud83d\udcf1 N\u00famero: 972923931\n\ud83d\udcca Total vinculaciones: 2\n\ud83d\udcc5 \u00daltimas fechas:\n05/05/2024 14:51:08\n01/06/2024 16:21:26", "total_registros": 2}, "classes": "numero"}, {"data": {"id": "num_967150203", "label": "N\u00b0 967150203", "tooltip": "\ud83d\udcf1 N\u00famero: 967150203\n\ud83d\udcca Total vinculaciones: 10\n\ud83d\udcc5 \u00daltimas fechas:\n13/05/2024 15:17:53\n13/05/2024 15:17:53\n13/05/2025 23:34:18\n13/05/2025 23:34:18\n14/05/2025 17:08:12\n14/05/2025 17:08:12\n15/05/2025 23:53:28\n15/05/2025 23:53:28\n16/05/2025 00:23:38\n16/05/2025 00:23:38", "total_registros": 10}, "classes": "numero"}, {"data": {"id": "num_903153685", "label": "N\u00b0 903153685", "tooltip": "\ud83d\udcf1 N\u00famero: 903153685\n\ud83d\udcca Total vinculaciones: 9\n\ud83d\udcc5 \u00daltimas fechas:\n25/06/2024 20:14:21\n25/06/2024 20:14:21\n25/06/2024 20:14:21\n27/06/2024 13:25:30\n27/06/2024 13:25:30\n27/06/2024 13:25:30\n03/07/2024 06:16:14\n03/07/2024 06:16:14\n03/07/2024 06:16:14", "total_registros": 9}, "classes": "numero"}, {"data": {"id": "num_908670933", "label": "N\u00b0 908670933", "tooltip": "\ud83d\udcf1 N\u00famero: 908670933\n\ud83d\udcca Total vinculaciones: 4\n\ud83d\udcc5 \u00daltimas fechas:\n28/06/2024 19:48:41\n29/06/2024 16:10:55\n20/07/2024 21:18:56\n11/12/2024 01:53:27", "total_registros": 4}, "classes": "numero"}, {"data": {"id": "num_926635698", "label": "N\u00b0 926635698", "tooltip": "\ud83d\udcf1 N\u00famero: 926635698\n\ud83d\udcca Total vinculaciones: 9\n\ud83d\udcc5 \u00daltimas fechas:\n25/07/2024 16:39:29\n25/07/2024 16:39:29\n25/07/2024 16:39:29\n02/09/2024 10:05:38\n02/09/2024 10:05:38\n02/09/2024 10:05:38\n19/09/2024 20:38:00\n19/09/2024 20:38:00\n19/09/2024 20:38:00", "total_registros": 9}, "classes": "numero"}, {"data": {"id": "num_900454778", "label": "N\u00b0 900454778", "tooltip": "\ud83d\udcf1 N\u00famero: 900454778\n\ud83d\udcca Total vinculaciones: 2\n\ud83d\udcc5 \u00daltimas fechas:\n04/09/2025 17:08:11\n05/09/2025 06:25:38", "total_registros": 2}, "classes": "numero"}, {"data": {"id": "num_904170777", "label": "N\u00b0 904170777", "tooltip": "\ud83d\udcf1 N\u00famero: 904170777\n\ud83d\udcca Total vinculaciones: 10\n\ud83d\udcc5 \u00daltimas fechas:\n21/04/2024 08:49:15\n23/04/2024 07:37:48\n02/05/2024 13:35:40\n06/05/2024 01:13:28\n24/05/2024 11:58:40\n26/05/2024 07:04:56\n07/06/2024 08:23:20\n07/06/2024 12:42:02\n04/07/2024 06:19:54\n09/11/2025 13:33:05", "total_registros": 10}, "classes": "numero"}, {"data": {"id": "num_907069294", "label": "N\u00b0 907069294", "tooltip": "\ud83d\udcf1 N\u00famero: 907069294\n\ud83d\udcca Total vinculaciones: 11\n\ud83d\udcc5 \u00daltimas fechas:\n18/11/2024 15:44:28\n26/11/2024 22:58:33\n30/04/2025 14:01:06\n17/09/2025 17:38:34\n22/09/2025 15:52:00\n23/09/2025 12:50:31\n23/09/2025 18:48:30\n25/09/2025 13:10:45\n17/10/2025 15:08:51\n20/10/2025 22:30:06\n... y 1 m\u00e1s", "total_registros": 11}, "classes": "numero"}, {"data": {"id": "num_926468572", "label": "N\u00b0 926468572", "tooltip": "\ud83d\udcf1 N\u00famero: 926468572\n\ud83d\udcca Total vinculaciones: 4\n\ud83d\udcc5 \u00daltimas fechas:\n25/07/2025 13:56:26\n25/07/2025 13:57:22\n05/09/2025 18:21:41\n03/10/2025 11:50:37", "total_registros": 4}, "classes": "numero"}, {"data": {"id": "num_926934721", "label": "N\u00b0 926934721", "tooltip": "\ud83d\udcf1 N\u00famero: 926934721\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n04/08/2025 17:20:23", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_934926905", "label": "N\u00b0 934926905", "tooltip": "\ud83d\udcf1 N\u00famero: 934926905\n\ud83d\udcca Total vinculaciones: 7\n\ud83d\udcc5 \u00daltimas fechas:\n07/03/2025 15:58:33\n12/03/2025 07:06:20\n16/03/2025 18:13:00\n18/03/2025 11:56:40\n09/07/2025 02:51:40\n09/07/2025 08:37:34\n19/09/2025 17:17:35", "total_registros": 7}, "classes": "numero"}, {"data": {"id": "num_944663740", "label": "N\u00b0 944663740", "tooltip": "\ud83d\udcf1 N\u00famero: 944663740\n\ud83d\udcca Total vinculaciones: 4\n\ud83d\udcc5 \u00daltimas fechas:\n27/08/2025 20:03:34\n27/08/2025 20:03:34\n05/09/2025 13:23:22\n05/09/2025 13:23:22", "total_registros": 4}, "classes": "numero"}, {"data": {"id": "num_947023741", "label": "N\u00b0 947023741", "tooltip": "\ud83d\udcf1 N\u00famero: 947023741\n\ud83d\udcca Total vinculaciones: 6\n\ud83d\udcc5 \u00daltimas fechas:\n23/09/2025 17:11:09\n23/09/2025 17:11:09\n25/09/2025 13:21:05\n25/09/2025 13:21:05\n13/11/2025 20:43:53\n13/11/2025 20:43:53", "total_registros": 6}, "classes": "numero"}, {"data": {"id": "num_948496700", "label": "N\u00b0 948496700", "tooltip": "\ud83d\udcf1 N\u00famero: 948496700\n\ud83d\udcca Total vinculaciones: 3\n\ud83d\udcc5 \u00daltimas fechas:\n03/06/2024 14:36:52\n05/06/2024 09:01:03\n10/06/2024 09:38:35", "total_registros": 3}, "classes": "numero"}, {"data": {"id": "num_967412572", "label": "N\u00b0 967412572", "tooltip": "\ud83d\udcf1 N\u00famero: 967412572\n\ud83d\udcca Total vinculaciones: 7\n\ud83d\udcc5 \u00daltimas fechas:\n01/06/2025 17:12:40\n09/07/2025 14:33:07\n30/08/2025 00:19:29\n30/08/2025 13:39:59\n30/08/2025 13:41:25\n13/10/2025 22:06:36\n13/10/2025 22:10:16", "total_registros": 7}, "classes": "numero"}, {"data": {"id": "num_971183188", "label": "N\u00b0 971183188", "tooltip": "\ud83d\udcf1 N\u00famero: 971183188\n\ud83d\udcca Total vinculaciones: 3\n\ud83d\udcc5 \u00daltimas fechas:\n30/05/2025 10:50:09\n30/05/2025 10:51:52\n30/05/2025 11:20:08", "total_registros": 3}, "classes": "numero"}, {"data": {"id": "num_977301357", "label": "N\u00b0 977301357", "tooltip": "\ud83d\udcf1 N\u00famero: 977301357\n\ud83d\udcca Total vinculaciones: 12\n\ud83d\udcc5 \u00daltimas fechas:\n15/11/2024 13:58:54\n27/11/2024 17:02:23\n03/12/2024 10:04:39\n07/12/2024 12:35:34\n01/08/2025 08:00:58\n05/08/2025 17:55:13\n20/09/2025 11:54:50\n22/09/2025 14:50:30\n24/09/2025 12:44:40\n28/09/2025 00:04:27\n... y 2 m\u00e1s", "total_registros": 12}, "classes": "numero"}, {"data": {"id": "num_907869485", "label": "N\u00b0 907869485", "tooltip": "\ud83d\udcf1 N\u00famero: 907869485\n\ud83d\udcca Total vinculaciones: 25\n\ud83d\udcc5 \u00daltimas fechas:\n30/09/2025 03:48:42\n02/10/2025 14:55:20\n05/10/2025 04:00:33\n10/10/2025 10:38:30\n20/10/2025 01:40:19\n24/10/2025 15:19:37\n29/10/2025 22:33:28\n03/11/2025 13:23:40\n13/11/2025 15:48:10\n20/11/2025 17:01:45\n... y 15 m\u00e1s", "total_registros": 25}, "classes": "numero"}, {"data": {"id": "num_939738760", "label": "N\u00b0 939738760", "tooltip": "\ud83d\udcf1 N\u00famero: 939738760\n\ud83d\udcca Total vinculaciones: 3\n\ud83d\udcc5 \u00daltimas fechas:\n23/07/2025 08:25:25\n05/09/2025 13:33:03\n10/11/2025 07:38:11", "total_registros": 3}, "classes": "numero"}, {"data": {"id": "num_917238271", "label": "N\u00b0 917238271", "tooltip": "\ud83d\udcf1 N\u00famero: 917238271\n\ud83d\udcca Total vinculaciones: 3\n\ud83d\udcc5 \u00daltimas fechas:\n07/08/2025 20:41:06\n20/08/2025 15:28:42\n10/11/2025 07:31:39", "total_registros": 3}, "classes": "numero"}, {"data": {"id": "num_944664038", "label": "N\u00b0 944664038", "tooltip": "\ud83d\udcf1 N\u00famero: 944664038\n\ud83d\udcca Total vinculaciones: 2\n\ud83d\udcc5 \u00daltimas fechas:\n20/08/2025 15:15:54\n10/11/2025 07:40:20", "total_registros": 2}, "classes": "numero"}, {"data": {"id": "num_920243767", "label": "N\u00b0 920243767", "tooltip": "\ud83d\udcf1 N\u00famero: 920243767\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n08/07/2025 18:47:08", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_906947645", "label": "N\u00b0 906947645", "tooltip": "\ud83d\udcf1 N\u00famero: 906947645\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n12/06/2025 18:38:33", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_996186705", "label": "N\u00b0 996186705", "tooltip": "\ud83d\udcf1 N\u00famero: 996186705\n\ud83d\udcca Total vinculaciones: 3\n\ud83d\udcc5 \u00daltimas fechas:\n04/06/2025 11:58:35\n06/06/2025 12:07:12\n10/11/2025 07:30:53", "total_registros": 3}, "classes": "numero"}, {"data": {"id": "num_955235017", "label": "N\u00b0 955235017", "tooltip": "\ud83d\udcf1 N\u00famero: 955235017\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n03/06/2025 09:39:51", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_991777528", "label": "N\u00b0 991777528", "tooltip": "\ud83d\udcf1 N\u00famero: 991777528\n\ud83d\udcca Total vinculaciones: 2\n\ud83d\udcc5 \u00daltimas fechas:\n06/03/2025 13:09:38\n25/03/2025 08:31:01", "total_registros": 2}, "classes": "numero"}, {"data": {"id": "num_939971623", "label": "N\u00b0 939971623", "tooltip": "\ud83d\udcf1 N\u00famero: 939971623\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n24/03/2025 08:54:19", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_972506085", "label": "N\u00b0 972506085", "tooltip": "\ud83d\udcf1 N\u00famero: 972506085\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n15/10/2024 12:36:49", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_904508110", "label": "N\u00b0 904508110", "tooltip": "\ud83d\udcf1 N\u00famero: 904508110\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n20/09/2024 19:23:58", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_935028366", "label": "N\u00b0 935028366", "tooltip": "\ud83d\udcf1 N\u00famero: 935028366\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n23/09/2025 12:52:53", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_907471800", "label": "N\u00b0 907471800", "tooltip": "\ud83d\udcf1 N\u00famero: 907471800\n\ud83d\udcca Total vinculaciones: 7\n\ud83d\udcc5 \u00daltimas fechas:\n19/08/2025 18:58:19\n27/08/2025 17:30:06\n31/08/2025 13:18:13\n04/09/2025 06:42:56\n06/09/2025 16:19:25\n11/09/2025 20:08:49\n10/11/2025 07:37:10", "total_registros": 7}, "classes": "numero"}, {"data": {"id": "num_933405625", "label": "N\u00b0 933405625", "tooltip": "\ud83d\udcf1 N\u00famero: 933405625\n\ud83d\udcca Total vinculaciones: 2\n\ud83d\udcc5 \u00daltimas fechas:\n14/08/2025 18:47:07\n10/11/2025 07:32:27", "total_registros": 2}, "classes": "numero"}, {"data": {"id": "num_931007430", "label": "N\u00b0 931007430", "tooltip": "\ud83d\udcf1 N\u00famero: 931007430\n\ud83d\udcca Total vinculaciones: 2\n\ud83d\udcc5 \u00daltimas fechas:\n16/07/2025 11:19:56\n16/08/2025 14:57:49", "total_registros": 2}, "classes": "numero"}, {"data": {"id": "num_967552997", "label": "N\u00b0 967552997", "tooltip": "\ud83d\udcf1 N\u00famero: 967552997\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n02/07/2025 19:07:18", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_987389783", "label": "N\u00b0 987389783", "tooltip": "\ud83d\udcf1 N\u00famero: 987389783\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n14/06/2025 01:06:46", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_915115634", "label": "N\u00b0 915115634", "tooltip": "\ud83d\udcf1 N\u00famero: 915115634\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n13/06/2025 14:20:40", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_980446908", "label": "N\u00b0 980446908", "tooltip": "\ud83d\udcf1 N\u00famero: 980446908\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n21/04/2024 00:58:57", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_969231516", "label": "N\u00b0 969231516", "tooltip": "\ud83d\udcf1 N\u00famero: 969231516\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n13/11/2025 20:42:40", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_912162684", "label": "N\u00b0 912162684", "tooltip": "\ud83d\udcf1 N\u00famero: 912162684\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n13/11/2025 20:36:19", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_938301829", "label": "N\u00b0 938301829", "tooltip": "\ud83d\udcf1 N\u00famero: 938301829\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n10/11/2025 07:38:35", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_937408389", "label": "N\u00b0 937408389", "tooltip": "\ud83d\udcf1 N\u00famero: 937408389\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n10/11/2025 07:37:38", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_936773483", "label": "N\u00b0 936773483", "tooltip": "\ud83d\udcf1 N\u00famero: 936773483\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n10/11/2025 07:36:21", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_930383918", "label": "N\u00b0 930383918", "tooltip": "\ud83d\udcf1 N\u00famero: 930383918\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n09/11/2025 12:58:19", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_912523531", "label": "N\u00b0 912523531", "tooltip": "\ud83d\udcf1 N\u00famero: 912523531\n\ud83d\udcca Total vinculaciones: 2\n\ud83d\udcc5 \u00daltimas fechas:\n05/11/2025 10:32:04\n07/11/2025 00:18:47", "total_registros": 2}, "classes": "numero"}, {"data": {"id": "num_954982945", "label": "N\u00b0 954982945", "tooltip": "\ud83d\udcf1 N\u00famero: 954982945\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n01/10/2025 08:50:28", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "num_947023419", "label": "N\u00b0 947023419", "tooltip": "\ud83d\udcf1 N\u00famero: 947023419\n\ud83d\udcca Total vinculaciones: 1\n\ud83d\udcc5 \u00daltimas fechas:\n23/09/2025 17:33:38", "total_registros": 1}, "classes": "numero"}, {"data": {"id": "imei_014586000476129", "label": "IMEI 014586000476129", "tooltip": "\ud83d\udcf1 IMEI: 014586000476129\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "014586000476129"}, "classes": "imei"}, {"data": {"id": "imei_351622119346084", "label": "IMEI 351622119346084", "tooltip": "\ud83d\udcf1 IMEI: 351622119346084\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "351622119346084"}, "classes": "imei"}, {"data": {"id": "imei_351949900241145", "label": "IMEI 351949900241145", "tooltip": "\ud83d\udcf1 IMEI: 351949900241145\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "351949900241145"}, "classes": "imei"}, {"data": {"id": "imei_352161436151264", "label": "IMEI 352161436151264", "tooltip": "\ud83d\udcf1 IMEI: 352161436151264\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "352161436151264"}, "classes": "imei"}, {"data": {"id": "imei_354810074277140", "label": "IMEI 354810074277140", "tooltip": "\ud83d\udcf1 IMEI: 354810074277140\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "354810074277140"}, "classes": "imei"}, {"data": {"id": "imei_351186794783425", "label": "IMEI 351186794783425", "tooltip": "\ud83d\udcf1 IMEI: 351186794783425\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "351186794783425"}, "classes": "imei"}, {"data": {"id": "imei_867805051453201", "label": "IMEI 867805051453201", "tooltip": "\ud83d\udcf1 IMEI: 867805051453201\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "867805051453201"}, "classes": "imei"}, {"data": {"id": "imei_355903113844316", "label": "IMEI 355903113844316", "tooltip": "\ud83d\udcf1 IMEI: 355903113844316\n\ud83d\udcca Total vinculaciones: 9", "imei_completo": "355903113844316"}, "classes": "imei"}, {"data": {"id": "imei_863089055611528", "label": "IMEI 863089055611528", "tooltip": "\ud83d\udcf1 IMEI: 863089055611528\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "863089055611528"}, "classes": "imei"}, {"data": {"id": "imei_863214061800036", "label": "IMEI 863214061800036", "tooltip": "\ud83d\udcf1 IMEI: 863214061800036\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "863214061800036"}, "classes": "imei"}, {"data": {"id": "imei_353325953219346", "label": "IMEI 353325953219346", "tooltip": "\ud83d\udcf1 IMEI: 353325953219346\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "353325953219346"}, "classes": "imei"}, {"data": {"id": "imei_864286041615535", "label": "IMEI 864286041615535", "tooltip": "\ud83d\udcf1 IMEI: 864286041615535\n\ud83d\udcca Total vinculaciones: 3", "imei_completo": "864286041615535"}, "classes": "imei"}, {"data": {"id": "imei_351763103473110", "label": "IMEI 351763103473110", "tooltip": "\ud83d\udcf1 IMEI: 351763103473110\n\ud83d\udcca Total vinculaciones: 10", "imei_completo": "351763103473110"}, "classes": "imei"}, {"data": {"id": "imei_865244052299532", "label": "IMEI 865244052299532", "tooltip": "\ud83d\udcf1 IMEI: 865244052299532\n\ud83d\udcca Total vinculaciones: 3", "imei_completo": "865244052299532"}, "classes": "imei"}, {"data": {"id": "imei_359156948060600", "label": "IMEI 359156948060600", "tooltip": "\ud83d\udcf1 IMEI: 359156948060600\n\ud83d\udcca Total vinculaciones: 8", "imei_completo": "359156948060600"}, "classes": "imei"}, {"data": {"id": "imei_356906110115142", "label": "IMEI 356906110115142", "tooltip": "\ud83d\udcf1 IMEI: 356906110115142\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "356906110115142"}, "classes": "imei"}, {"data": {"id": "imei_350391901576214", "label": "IMEI 350391901576214", "tooltip": "\ud83d\udcf1 IMEI: 350391901576214\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "350391901576214"}, "classes": "imei"}, {"data": {"id": "imei_867569060452923", "label": "IMEI 867569060452923", "tooltip": "\ud83d\udcf1 IMEI: 867569060452923\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "867569060452923"}, "classes": "imei"}, {"data": {"id": "imei_869060056287042", "label": "IMEI 869060056287042", "tooltip": "\ud83d\udcf1 IMEI: 869060056287042\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "869060056287042"}, "classes": "imei"}, {"data": {"id": "imei_355821551945363", "label": "IMEI 355821551945363", "tooltip": "\ud83d\udcf1 IMEI: 355821551945363\n\ud83d\udcca Total vinculaciones: 2", "imei_completo": "355821551945363"}, "classes": "imei"}, {"data": {"id": "imei_357674245401378", "label": "IMEI 357674245401378", "tooltip": "\ud83d\udcf1 IMEI: 357674245401378\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "357674245401378"}, "classes": "imei"}, {"data": {"id": "imei_358193779045351", "label": "IMEI 358193779045351", "tooltip": "\ud83d\udcf1 IMEI: 358193779045351\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "358193779045351"}, "classes": "imei"}, {"data": {"id": "imei_358565100360262", "label": "IMEI 358565100360262", "tooltip": "\ud83d\udcf1 IMEI: 358565100360262\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "358565100360262"}, "classes": "imei"}, {"data": {"id": "imei_359984986838524", "label": "IMEI 359984986838524", "tooltip": "\ud83d\udcf1 IMEI: 359984986838524\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "359984986838524"}, "classes": "imei"}, {"data": {"id": "imei_861092033365425", "label": "IMEI 861092033365425", "tooltip": "\ud83d\udcf1 IMEI: 861092033365425\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "861092033365425"}, "classes": "imei"}, {"data": {"id": "imei_861793043821683", "label": "IMEI 861793043821683", "tooltip": "\ud83d\udcf1 IMEI: 861793043821683\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "861793043821683"}, "classes": "imei"}, {"data": {"id": "imei_864171077575326", "label": "IMEI 864171077575326", "tooltip": "\ud83d\udcf1 IMEI: 864171077575326\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "864171077575326"}, "classes": "imei"}, {"data": {"id": "imei_865686041278656", "label": "IMEI 865686041278656", "tooltip": "\ud83d\udcf1 IMEI: 865686041278656\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "865686041278656"}, "classes": "imei"}, {"data": {"id": "imei_869644071257179", "label": "IMEI 869644071257179", "tooltip": "\ud83d\udcf1 IMEI: 869644071257179\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "869644071257179"}, "classes": "imei"}, {"data": {"id": "imei_352060483016216", "label": "IMEI 352060483016216", "tooltip": "\ud83d\udcf1 IMEI: 352060483016216\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "352060483016216"}, "classes": "imei"}, {"data": {"id": "imei_353614733016217", "label": "IMEI 353614733016217", "tooltip": "\ud83d\udcf1 IMEI: 353614733016217\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "353614733016217"}, "classes": "imei"}, {"data": {"id": "imei_862563040143624", "label": "IMEI 862563040143624", "tooltip": "\ud83d\udcf1 IMEI: 862563040143624\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "862563040143624"}, "classes": "imei"}, {"data": {"id": "imei_864469066768534", "label": "IMEI 864469066768534", "tooltip": "\ud83d\udcf1 IMEI: 864469066768534\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "864469066768534"}, "classes": "imei"}, {"data": {"id": "imei_860242060983068", "label": "IMEI 860242060983068", "tooltip": "\ud83d\udcf1 IMEI: 860242060983068\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "860242060983068"}, "classes": "imei"}, {"data": {"id": "imei_861900069388196", "label": "IMEI 861900069388196", "tooltip": "\ud83d\udcf1 IMEI: 861900069388196\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "861900069388196"}, "classes": "imei"}, {"data": {"id": "imei_866789078379527", "label": "IMEI 866789078379527", "tooltip": "\ud83d\udcf1 IMEI: 866789078379527\n\ud83d\udcca Total vinculaciones: 7", "imei_completo": "866789078379527"}, "classes": "imei"}, {"data": {"id": "imei_357790163045995", "label": "IMEI 357790163045995", "tooltip": "\ud83d\udcf1 IMEI: 357790163045995\n\ud83d\udcca Total vinculaciones: 22", "imei_completo": "357790163045995"}, "classes": "imei"}, {"data": {"id": "imei_865244058397454", "label": "IMEI 865244058397454", "tooltip": "\ud83d\udcf1 IMEI: 865244058397454\n\ud83d\udcca Total vinculaciones: 38", "imei_completo": "865244058397454"}, "classes": "imei"}, {"data": {"id": "imei_003215689652023", "label": "IMEI 003215689652023", "tooltip": "\ud83d\udcf1 IMEI: 003215689652023\n\ud83d\udcca Total vinculaciones: 3", "imei_completo": "003215689652023"}, "classes": "imei"}, {"data": {"id": "imei_869582062288623", "label": "IMEI 869582062288623", "tooltip": "\ud83d\udcf1 IMEI: 869582062288623\n\ud83d\udcca Total vinculaciones: 17", "imei_completo": "869582062288623"}, "classes": "imei"}, {"data": {"id": "imei_354136095025643", "label": "IMEI 354136095025643", "tooltip": "\ud83d\udcf1 IMEI: 354136095025643\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "354136095025643"}, "classes": "imei"}, {"data": {"id": "imei_356406118366631", "label": "IMEI 356406118366631", "tooltip": "\ud83d\udcf1 IMEI: 356406118366631\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "356406118366631"}, "classes": "imei"}, {"data": {"id": "imei_866788045234088", "label": "IMEI 866788045234088", "tooltip": "\ud83d\udcf1 IMEI: 866788045234088\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "866788045234088"}, "classes": "imei"}, {"data": {"id": "imei_866788045691428", "label": "IMEI 866788045691428", "tooltip": "\ud83d\udcf1 IMEI: 866788045691428\n\ud83d\udcca Total vinculaciones: 3", "imei_completo": "866788045691428"}, "classes": "imei"}, {"data": {"id": "imei_868576045594298", "label": "IMEI 868576045594298", "tooltip": "\ud83d\udcf1 IMEI: 868576045594298\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "868576045594298"}, "classes": "imei"}, {"data": {"id": "imei_357790163045987", "label": "IMEI 357790163045987", "tooltip": "\ud83d\udcf1 IMEI: 357790163045987\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "357790163045987"}, "classes": "imei"}, {"data": {"id": "imei_860306059186320", "label": "IMEI 860306059186320", "tooltip": "\ud83d\udcf1 IMEI: 860306059186320\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "860306059186320"}, "classes": "imei"}, {"data": {"id": "imei_860306059186338", "label": "IMEI 860306059186338", "tooltip": "\ud83d\udcf1 IMEI: 860306059186338\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "860306059186338"}, "classes": "imei"}, {"data": {"id": "imei_357494915262889", "label": "IMEI 357494915262889", "tooltip": "\ud83d\udcf1 IMEI: 357494915262889\n\ud83d\udcca Total vinculaciones: 1", "imei_completo": "357494915262889"}, "classes": "imei"}, {"data": {"id": "imei_864948063734573", "label": "IMEI 864948063734573", "tooltip": "\ud83d\udcf1 IMEI: 864948063734573\n\ud83d\udcca Total vinculaciones: 11", "imei_completo": "864948063734573"}, "classes": "imei"}, {"data": {"source": "imei_014586000476129", "target": "num_967133918", "timestamp": 1713734106, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 21/04/2024 21:15:06 - 21/04/2024 21:15:06\n\ud83d\udccc \u00daltimas fechas:\n21/04/2024 21:15:06", "fechas": ["21/04/2024 21:15:06"]}}, {"data": {"source": "imei_351622119346084", "target": "num_967133918", "timestamp": 1726731339, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 19/09/2024 07:35:39 - 19/09/2024 07:35:39\n\ud83d\udccc \u00daltimas fechas:\n19/09/2024 07:35:39", "fechas": ["19/09/2024 07:35:39"]}}, {"data": {"source": "imei_351949900241145", "target": "num_967133918", "timestamp": 1763050732, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 13/11/2025 16:18:52 - 13/11/2025 16:18:52\n\ud83d\udccc \u00daltimas fechas:\n13/11/2025 16:18:52", "fechas": ["13/11/2025 16:18:52"]}}, {"data": {"source": "imei_352161436151264", "target": "num_967133918", "timestamp": 1725643105, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 06/09/2024 17:18:25 - 06/09/2024 17:18:25\n\ud83d\udccc \u00daltimas fechas:\n06/09/2024 17:18:25", "fechas": ["06/09/2024 17:18:25"]}}, {"data": {"source": "imei_354810074277140", "target": "num_967133918", "timestamp": 1726513405, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 12/07/2024 18:12:04 - 16/09/2024 19:03:25\n\ud83d\udccc \u00daltimas fechas:\n12/07/2024 18:12:04\n16/09/2024 19:03:25", "fechas": ["12/07/2024 18:12:04", "16/09/2024 19:03:25"]}}, {"data": {"source": "imei_351186794783425", "target": "num_972923931", "timestamp": 1714920668, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 05/05/2024 14:51:08 - 05/05/2024 14:51:08\n\ud83d\udccc \u00daltimas fechas:\n05/05/2024 14:51:08", "fechas": ["05/05/2024 14:51:08"]}}, {"data": {"source": "imei_351622119346084", "target": "num_972923931", "timestamp": 1717258886, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 01/06/2024 16:21:26 - 01/06/2024 16:21:26\n\ud83d\udccc \u00daltimas fechas:\n01/06/2024 16:21:26", "fechas": ["01/06/2024 16:21:26"]}}, {"data": {"source": "imei_867805051453201", "target": "num_967150203", "timestamp": 1715613473, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 13/05/2024 15:17:53 - 13/05/2024 15:17:53\n\ud83d\udccc \u00daltimas fechas:\n13/05/2024 15:17:53\n13/05/2024 15:17:53", "fechas": ["13/05/2024 15:17:53", "13/05/2024 15:17:53"]}}, {"data": {"source": "imei_355903113844316", "target": "num_903153685", "timestamp": 1719346461, "contador": 9, "label": "9", "tooltip": "\ud83d\udcca Vinculaciones: 9\n\ud83d\udcc5 Per\u00edodo: 03/07/2024 06:16:14 - 27/06/2024 13:25:30\n\ud83d\udccc \u00daltimas fechas:\n03/07/2024 06:16:14\n03/07/2024 06:16:14\n03/07/2024 06:16:14\n25/06/2024 20:14:21\n25/06/2024 20:14:21\n25/06/2024 20:14:21\n27/06/2024 13:25:30\n27/06/2024 13:25:30\n27/06/2024 13:25:30", "fechas": ["03/07/2024 06:16:14", "03/07/2024 06:16:14", "03/07/2024 06:16:14", "25/06/2024 20:14:21", "25/06/2024 20:14:21", "25/06/2024 20:14:21", "27/06/2024 13:25:30", "27/06/2024 13:25:30", "27/06/2024 13:25:30"]}}, {"data": {"source": "imei_863089055611528", "target": "num_908670933", "timestamp": 1719604121, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 28/06/2024 19:48:41 - 28/06/2024 19:48:41\n\ud83d\udccc \u00daltimas fechas:\n28/06/2024 19:48:41", "fechas": ["28/06/2024 19:48:41"]}}, {"data": {"source": "imei_863214061800036", "target": "num_908670933", "timestamp": 1719677455, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 29/06/2024 16:10:55 - 29/06/2024 16:10:55\n\ud83d\udccc \u00daltimas fechas:\n29/06/2024 16:10:55", "fechas": ["29/06/2024 16:10:55"]}}, {"data": {"source": "imei_353325953219346", "target": "num_908670933", "timestamp": 1721510336, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 11/12/2024 01:53:27 - 20/07/2024 21:18:56\n\ud83d\udccc \u00daltimas fechas:\n11/12/2024 01:53:27\n20/07/2024 21:18:56", "fechas": ["11/12/2024 01:53:27", "20/07/2024 21:18:56"]}}, {"data": {"source": "imei_864286041615535", "target": "num_926635698", "timestamp": 1721925569, "contador": 3, "label": "3", "tooltip": "\ud83d\udcca Vinculaciones: 3\n\ud83d\udcc5 Per\u00edodo: 25/07/2024 16:39:29 - 25/07/2024 16:39:29\n\ud83d\udccc \u00daltimas fechas:\n25/07/2024 16:39:29\n25/07/2024 16:39:29\n25/07/2024 16:39:29", "fechas": ["25/07/2024 16:39:29", "25/07/2024 16:39:29", "25/07/2024 16:39:29"]}}, {"data": {"source": "imei_351763103473110", "target": "num_926635698", "timestamp": 1725271538, "contador": 3, "label": "3", "tooltip": "\ud83d\udcca Vinculaciones: 3\n\ud83d\udcc5 Per\u00edodo: 02/09/2024 10:05:38 - 02/09/2024 10:05:38\n\ud83d\udccc \u00daltimas fechas:\n02/09/2024 10:05:38\n02/09/2024 10:05:38\n02/09/2024 10:05:38", "fechas": ["02/09/2024 10:05:38", "02/09/2024 10:05:38", "02/09/2024 10:05:38"]}}, {"data": {"source": "imei_865244052299532", "target": "num_926635698", "timestamp": 1726778280, "contador": 3, "label": "3", "tooltip": "\ud83d\udcca Vinculaciones: 3\n\ud83d\udcc5 Per\u00edodo: 19/09/2024 20:38:00 - 19/09/2024 20:38:00\n\ud83d\udccc \u00daltimas fechas:\n19/09/2024 20:38:00\n19/09/2024 20:38:00\n19/09/2024 20:38:00", "fechas": ["19/09/2024 20:38:00", "19/09/2024 20:38:00", "19/09/2024 20:38:00"]}}, {"data": {"source": "imei_359156948060600", "target": "num_967150203", "timestamp": 1747179258, "contador": 8, "label": "8", "tooltip": "\ud83d\udcca Vinculaciones: 8\n\ud83d\udcc5 Per\u00edodo: 13/05/2025 23:34:18 - 16/05/2025 00:23:38\n\ud83d\udccc \u00daltimas fechas:\n13/05/2025 23:34:18\n13/05/2025 23:34:18\n14/05/2025 17:08:12\n14/05/2025 17:08:12\n15/05/2025 23:53:28\n15/05/2025 23:53:28\n16/05/2025 00:23:38\n16/05/2025 00:23:38", "fechas": ["13/05/2025 23:34:18", "13/05/2025 23:34:18", "14/05/2025 17:08:12", "14/05/2025 17:08:12", "15/05/2025 23:53:28", "15/05/2025 23:53:28", "16/05/2025 00:23:38", "16/05/2025 00:23:38"]}}, {"data": {"source": "imei_356906110115142", "target": "num_900454778", "timestamp": 1757053538, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 04/09/2025 17:08:11 - 05/09/2025 06:25:38\n\ud83d\udccc \u00daltimas fechas:\n04/09/2025 17:08:11\n05/09/2025 06:25:38", "fechas": ["04/09/2025 17:08:11", "05/09/2025 06:25:38"]}}, {"data": {"source": "imei_350391901576214", "target": "num_904170777", "timestamp": 1717764122, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 07/06/2024 12:42:02 - 07/06/2024 12:42:02\n\ud83d\udccc \u00daltimas fechas:\n07/06/2024 12:42:02", "fechas": ["07/06/2024 12:42:02"]}}, {"data": {"source": "imei_351763103473110", "target": "num_904170777", "timestamp": 1713689355, "contador": 6, "label": "6", "tooltip": "\ud83d\udcca Vinculaciones: 6\n\ud83d\udcc5 Per\u00edodo: 02/05/2024 13:35:40 - 26/05/2024 07:04:56\n\ud83d\udccc \u00daltimas fechas:\n02/05/2024 13:35:40\n06/05/2024 01:13:28\n21/04/2024 08:49:15\n23/04/2024 07:37:48\n24/05/2024 11:58:40\n26/05/2024 07:04:56", "fechas": ["02/05/2024 13:35:40", "06/05/2024 01:13:28", "21/04/2024 08:49:15", "23/04/2024 07:37:48", "24/05/2024 11:58:40", "26/05/2024 07:04:56"]}}, {"data": {"source": "imei_863089055611528", "target": "num_904170777", "timestamp": 1720073994, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 04/07/2024 06:19:54 - 04/07/2024 06:19:54\n\ud83d\udccc \u00daltimas fechas:\n04/07/2024 06:19:54", "fechas": ["04/07/2024 06:19:54"]}}, {"data": {"source": "imei_867569060452923", "target": "num_904170777", "timestamp": 1762695185, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 09/11/2025 13:33:05 - 09/11/2025 13:33:05\n\ud83d\udccc \u00daltimas fechas:\n09/11/2025 13:33:05", "fechas": ["09/11/2025 13:33:05"]}}, {"data": {"source": "imei_869060056287042", "target": "num_904170777", "timestamp": 1717748600, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 07/06/2024 08:23:20 - 07/06/2024 08:23:20\n\ud83d\udccc \u00daltimas fechas:\n07/06/2024 08:23:20", "fechas": ["07/06/2024 08:23:20"]}}, {"data": {"source": "imei_355821551945363", "target": "num_907069294", "timestamp": 1732661913, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 16/11/2024 07:40:34 - 26/11/2024 22:58:33\n\ud83d\udccc \u00daltimas fechas:\n16/11/2024 07:40:34\n26/11/2024 22:58:33", "fechas": ["16/11/2024 07:40:34", "26/11/2024 22:58:33"]}}, {"data": {"source": "imei_357674245401378", "target": "num_907069294", "timestamp": 1758130714, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 17/09/2025 17:38:34 - 17/09/2025 17:38:34\n\ud83d\udccc \u00daltimas fechas:\n17/09/2025 17:38:34", "fechas": ["17/09/2025 17:38:34"]}}, {"data": {"source": "imei_358193779045351", "target": "num_907069294", "timestamp": 1758653310, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 23/09/2025 18:48:30 - 23/09/2025 18:48:30\n\ud83d\udccc \u00daltimas fechas:\n23/09/2025 18:48:30", "fechas": ["23/09/2025 18:48:30"]}}, {"data": {"source": "imei_358565100360262", "target": "num_907069294", "timestamp": 1746021666, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 30/04/2025 14:01:06 - 30/04/2025 14:01:06\n\ud83d\udccc \u00daltimas fechas:\n30/04/2025 14:01:06", "fechas": ["30/04/2025 14:01:06"]}}, {"data": {"source": "imei_359984986838524", "target": "num_907069294", "timestamp": 1760713731, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 17/10/2025 15:08:51 - 17/10/2025 15:08:51\n\ud83d\udccc \u00daltimas fechas:\n17/10/2025 15:08:51", "fechas": ["17/10/2025 15:08:51"]}}, {"data": {"source": "imei_861092033365425", "target": "num_907069294", "timestamp": 1758805845, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 25/09/2025 13:10:45 - 25/09/2025 13:10:45\n\ud83d\udccc \u00daltimas fechas:\n25/09/2025 13:10:45", "fechas": ["25/09/2025 13:10:45"]}}, {"data": {"source": "imei_861793043821683", "target": "num_907069294", "timestamp": 1731944668, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 18/11/2024 15:44:28 - 18/11/2024 15:44:28\n\ud83d\udccc \u00daltimas fechas:\n18/11/2024 15:44:28", "fechas": ["18/11/2024 15:44:28"]}}, {"data": {"source": "imei_864171077575326", "target": "num_907069294", "timestamp": 1758631831, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 23/09/2025 12:50:31 - 23/09/2025 12:50:31\n\ud83d\udccc \u00daltimas fechas:\n23/09/2025 12:50:31", "fechas": ["23/09/2025 12:50:31"]}}, {"data": {"source": "imei_865686041278656", "target": "num_907069294", "timestamp": 1758556320, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 22/09/2025 15:52:00 - 22/09/2025 15:52:00\n\ud83d\udccc \u00daltimas fechas:\n22/09/2025 15:52:00", "fechas": ["22/09/2025 15:52:00"]}}, {"data": {"source": "imei_869644071257179", "target": "num_907069294", "timestamp": 1760999406, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 20/10/2025 22:30:06 - 20/10/2025 22:30:06\n\ud83d\udccc \u00daltimas fechas:\n20/10/2025 22:30:06", "fechas": ["20/10/2025 22:30:06"]}}, {"data": {"source": "imei_352060483016216", "target": "num_926468572", "timestamp": 1753451786, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 25/07/2025 13:56:26 - 25/07/2025 13:56:26\n\ud83d\udccc \u00daltimas fechas:\n25/07/2025 13:56:26", "fechas": ["25/07/2025 13:56:26"]}}, {"data": {"source": "imei_353614733016217", "target": "num_926468572", "timestamp": 1753451842, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 25/07/2025 13:57:22 - 25/07/2025 13:57:22\n\ud83d\udccc \u00daltimas fechas:\n25/07/2025 13:57:22", "fechas": ["25/07/2025 13:57:22"]}}, {"data": {"source": "imei_862563040143624", "target": "num_926468572", "timestamp": 1759492237, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 03/10/2025 11:50:37 - 03/10/2025 11:50:37\n\ud83d\udccc \u00daltimas fechas:\n03/10/2025 11:50:37", "fechas": ["03/10/2025 11:50:37"]}}, {"data": {"source": "imei_864469066768534", "target": "num_926468572", "timestamp": 1757096501, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 05/09/2025 18:21:41 - 05/09/2025 18:21:41\n\ud83d\udccc \u00daltimas fechas:\n05/09/2025 18:21:41", "fechas": ["05/09/2025 18:21:41"]}}, {"data": {"source": "imei_860242060983068", "target": "num_926934721", "timestamp": 1754328023, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 04/08/2025 17:20:23 - 04/08/2025 17:20:23\n\ud83d\udccc \u00daltimas fechas:\n04/08/2025 17:20:23", "fechas": ["04/08/2025 17:20:23"]}}, {"data": {"source": "imei_861900069388196", "target": "num_934926905", "timestamp": 1752029500, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 09/07/2025 02:51:40 - 09/07/2025 02:51:40\n\ud83d\udccc \u00daltimas fechas:\n09/07/2025 02:51:40", "fechas": ["09/07/2025 02:51:40"]}}, {"data": {"source": "imei_866789078379527", "target": "num_934926905", "timestamp": 1758302255, "contador": 6, "label": "6", "tooltip": "\ud83d\udcca Vinculaciones: 6\n\ud83d\udcc5 Per\u00edodo: 07/03/2025 15:58:33 - 19/09/2025 17:17:35\n\ud83d\udccc \u00daltimas fechas:\n07/03/2025 15:58:33\n09/07/2025 08:37:34\n12/03/2025 07:06:20\n16/03/2025 18:13:00\n18/03/2025 11:56:40\n19/09/2025 17:17:35", "fechas": ["07/03/2025 15:58:33", "09/07/2025 08:37:34", "12/03/2025 07:06:20", "16/03/2025 18:13:00", "18/03/2025 11:56:40", "19/09/2025 17:17:35"]}}, {"data": {"source": "imei_357790163045995", "target": "num_944663740", "timestamp": 1756325014, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 27/08/2025 20:03:34 - 27/08/2025 20:03:34\n\ud83d\udccc \u00daltimas fechas:\n27/08/2025 20:03:34\n27/08/2025 20:03:34", "fechas": ["27/08/2025 20:03:34", "27/08/2025 20:03:34"]}}, {"data": {"source": "imei_865244058397454", "target": "num_944663740", "timestamp": 1757078602, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 05/09/2025 13:23:22 - 05/09/2025 13:23:22\n\ud83d\udccc \u00daltimas fechas:\n05/09/2025 13:23:22\n05/09/2025 13:23:22", "fechas": ["05/09/2025 13:23:22", "05/09/2025 13:23:22"]}}, {"data": {"source": "imei_003215689652023", "target": "num_947023741", "timestamp": 1758647469, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 23/09/2025 17:11:09 - 23/09/2025 17:11:09\n\ud83d\udccc \u00daltimas fechas:\n23/09/2025 17:11:09\n23/09/2025 17:11:09", "fechas": ["23/09/2025 17:11:09", "23/09/2025 17:11:09"]}}, {"data": {"source": "imei_357790163045995", "target": "num_947023741", "timestamp": 1763066633, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 13/11/2025 20:43:53 - 13/11/2025 20:43:53\n\ud83d\udccc \u00daltimas fechas:\n13/11/2025 20:43:53\n13/11/2025 20:43:53", "fechas": ["13/11/2025 20:43:53", "13/11/2025 20:43:53"]}}, {"data": {"source": "imei_869582062288623", "target": "num_947023741", "timestamp": 1758806465, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 25/09/2025 13:21:05 - 25/09/2025 13:21:05\n\ud83d\udccc \u00daltimas fechas:\n25/09/2025 13:21:05\n25/09/2025 13:21:05", "fechas": ["25/09/2025 13:21:05", "25/09/2025 13:21:05"]}}, {"data": {"source": "imei_351763103473110", "target": "num_948496700", "timestamp": 1718012315, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/06/2024 09:38:35 - 10/06/2024 09:38:35\n\ud83d\udccc \u00daltimas fechas:\n10/06/2024 09:38:35", "fechas": ["10/06/2024 09:38:35"]}}, {"data": {"source": "imei_350391901576214", "target": "num_948496700", "timestamp": 1717425412, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 03/06/2024 14:36:52 - 03/06/2024 14:36:52\n\ud83d\udccc \u00daltimas fechas:\n03/06/2024 14:36:52", "fechas": ["03/06/2024 14:36:52"]}}, {"data": {"source": "imei_354136095025643", "target": "num_948496700", "timestamp": 1717578063, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 05/06/2024 09:01:03 - 05/06/2024 09:01:03\n\ud83d\udccc \u00daltimas fechas:\n05/06/2024 09:01:03", "fechas": ["05/06/2024 09:01:03"]}}, {"data": {"source": "imei_356406118366631", "target": "num_967412572", "timestamp": 1748797960, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 01/06/2025 17:12:40 - 01/06/2025 17:12:40\n\ud83d\udccc \u00daltimas fechas:\n01/06/2025 17:12:40", "fechas": ["01/06/2025 17:12:40"]}}, {"data": {"source": "imei_866788045234088", "target": "num_967412572", "timestamp": 1756561199, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 30/08/2025 13:39:59 - 30/08/2025 13:39:59\n\ud83d\udccc \u00daltimas fechas:\n30/08/2025 13:39:59", "fechas": ["30/08/2025 13:39:59"]}}, {"data": {"source": "imei_866788045691428", "target": "num_967412572", "timestamp": 1760393196, "contador": 3, "label": "3", "tooltip": "\ud83d\udcca Vinculaciones: 3\n\ud83d\udcc5 Per\u00edodo: 09/07/2025 14:33:07 - 30/08/2025 13:41:25\n\ud83d\udccc \u00daltimas fechas:\n09/07/2025 14:33:07\n13/10/2025 22:06:36\n30/08/2025 13:41:25", "fechas": ["09/07/2025 14:33:07", "13/10/2025 22:06:36", "30/08/2025 13:41:25"]}}, {"data": {"source": "imei_866789078379527", "target": "num_967412572", "timestamp": 1756513169, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 30/08/2025 00:19:29 - 30/08/2025 00:19:29\n\ud83d\udccc \u00daltimas fechas:\n30/08/2025 00:19:29", "fechas": ["30/08/2025 00:19:29"]}}, {"data": {"source": "imei_868576045594298", "target": "num_967412572", "timestamp": 1760393416, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 13/10/2025 22:10:16 - 13/10/2025 22:10:16\n\ud83d\udccc \u00daltimas fechas:\n13/10/2025 22:10:16", "fechas": ["13/10/2025 22:10:16"]}}, {"data": {"source": "imei_357790163045987", "target": "num_971183188", "timestamp": 1748604008, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 30/05/2025 11:20:08 - 30/05/2025 11:20:08\n\ud83d\udccc \u00daltimas fechas:\n30/05/2025 11:20:08", "fechas": ["30/05/2025 11:20:08"]}}, {"data": {"source": "imei_860306059186320", "target": "num_971183188", "timestamp": 1748602312, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 30/05/2025 10:51:52 - 30/05/2025 10:51:52\n\ud83d\udccc \u00daltimas fechas:\n30/05/2025 10:51:52", "fechas": ["30/05/2025 10:51:52"]}}, {"data": {"source": "imei_860306059186338", "target": "num_971183188", "timestamp": 1748602209, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 30/05/2025 10:50:09 - 30/05/2025 10:50:09\n\ud83d\udccc \u00daltimas fechas:\n30/05/2025 10:50:09", "fechas": ["30/05/2025 10:50:09"]}}, {"data": {"source": "imei_357494915262889", "target": "num_977301357", "timestamp": 1728592788, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/10/2024 20:39:48 - 10/10/2024 20:39:48\n\ud83d\udccc \u00daltimas fechas:\n10/10/2024 20:39:48", "fechas": ["10/10/2024 20:39:48"]}}, {"data": {"source": "imei_864948063734573", "target": "num_977301357", "timestamp": 1759017867, "contador": 11, "label": "11", "tooltip": "\ud83d\udcca Vinculaciones: 11\n\ud83d\udcc5 Per\u00edodo: 01/08/2025 08:00:58 - 31/10/2024 20:44:34\n\ud83d\udccc \u00daltimas fechas:\n03/12/2024 10:04:39\n05/08/2025 17:55:13\n07/12/2024 12:35:34\n15/11/2024 13:58:54\n20/09/2025 11:54:50\n22/09/2025 14:50:30\n24/09/2025 12:44:40\n27/11/2024 17:02:23\n28/09/2025 00:04:27\n31/10/2024 20:44:34\n... y 1 m\u00e1s", "fechas": ["01/08/2025 08:00:58", "03/12/2024 10:04:39", "05/08/2025 17:55:13", "07/12/2024 12:35:34", "15/11/2024 13:58:54", "20/09/2025 11:54:50", "22/09/2025 14:50:30", "24/09/2025 12:44:40", "27/11/2024 17:02:23", "28/09/2025 00:04:27", "31/10/2024 20:44:34"]}}, {"data": {"source": "imei_865244058397454", "target": "num_907869485", "timestamp": 1763658105, "contador": 25, "label": "25", "tooltip": "\ud83d\udcca Vinculaciones: 25\n\ud83d\udcc5 Per\u00edodo: 01/09/2025 16:11:56 - 30/09/2025 03:48:42\n\ud83d\udccc \u00daltimas fechas:\n20/05/2025 22:12:53\n20/09/2025 10:38:40\n20/10/2025 01:40:19\n20/11/2025 17:01:45\n22/07/2025 20:41:07\n24/10/2025 15:19:37\n26/01/2025 19:26:03\n28/05/2025 19:51:01\n29/10/2025 22:33:28\n30/09/2025 03:48:42\n... y 15 m\u00e1s", "fechas": ["01/09/2025 16:11:56", "02/10/2025 14:55:20", "03/04/2025 20:55:47", "03/11/2025 13:23:40", "04/07/2025 15:04:13", "05/10/2025 04:00:33", "06/06/2025 06:28:55", "08/07/2025 19:00:07", "08/11/2024 18:32:34", "10/10/2025 10:38:30", "13/08/2025 18:35:21", "13/11/2025 15:48:10", "14/03/2025 12:12:04", "14/07/2025 13:36:59", "18/06/2025 11:12:11", "20/05/2025 22:12:53", "20/09/2025 10:38:40", "20/10/2025 01:40:19", "20/11/2025 17:01:45", "22/07/2025 20:41:07", "24/10/2025 15:19:37", "26/01/2025 19:26:03", "28/05/2025 19:51:01", "29/10/2025 22:33:28", "30/09/2025 03:48:42"]}}, {"data": {"source": "imei_865244058397454", "target": "num_939738760", "timestamp": 1757079183, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 05/09/2025 13:33:03 - 05/09/2025 13:33:03\n\ud83d\udccc \u00daltimas fechas:\n05/09/2025 13:33:03", "fechas": ["05/09/2025 13:33:03"]}}, {"data": {"source": "imei_865244058397454", "target": "num_917238271", "timestamp": 1755703722, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 20/08/2025 15:28:42 - 20/08/2025 15:28:42\n\ud83d\udccc \u00daltimas fechas:\n20/08/2025 15:28:42", "fechas": ["20/08/2025 15:28:42"]}}, {"data": {"source": "imei_865244058397454", "target": "num_944664038", "timestamp": 1755702954, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 20/08/2025 15:15:54 - 20/08/2025 15:15:54\n\ud83d\udccc \u00daltimas fechas:\n20/08/2025 15:15:54", "fechas": ["20/08/2025 15:15:54"]}}, {"data": {"source": "imei_865244058397454", "target": "num_920243767", "timestamp": 1752000428, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 08/07/2025 18:47:08 - 08/07/2025 18:47:08\n\ud83d\udccc \u00daltimas fechas:\n08/07/2025 18:47:08", "fechas": ["08/07/2025 18:47:08"]}}, {"data": {"source": "imei_865244058397454", "target": "num_906947645", "timestamp": 1749753513, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 12/06/2025 18:38:33 - 12/06/2025 18:38:33\n\ud83d\udccc \u00daltimas fechas:\n12/06/2025 18:38:33", "fechas": ["12/06/2025 18:38:33"]}}, {"data": {"source": "imei_865244058397454", "target": "num_996186705", "timestamp": 1749038315, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 04/06/2025 11:58:35 - 04/06/2025 11:58:35\n\ud83d\udccc \u00daltimas fechas:\n04/06/2025 11:58:35", "fechas": ["04/06/2025 11:58:35"]}}, {"data": {"source": "imei_865244058397454", "target": "num_955235017", "timestamp": 1748943591, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 03/06/2025 09:39:51 - 03/06/2025 09:39:51\n\ud83d\udccc \u00daltimas fechas:\n03/06/2025 09:39:51", "fechas": ["03/06/2025 09:39:51"]}}, {"data": {"source": "imei_865244058397454", "target": "num_991777528", "timestamp": 1742891461, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 25/03/2025 08:31:01 - 25/03/2025 08:31:01\n\ud83d\udccc \u00daltimas fechas:\n25/03/2025 08:31:01", "fechas": ["25/03/2025 08:31:01"]}}, {"data": {"source": "imei_865244058397454", "target": "num_939971623", "timestamp": 1742806459, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 24/03/2025 08:54:19 - 24/03/2025 08:54:19\n\ud83d\udccc \u00daltimas fechas:\n24/03/2025 08:54:19", "fechas": ["24/03/2025 08:54:19"]}}, {"data": {"source": "imei_865244058397454", "target": "num_972506085", "timestamp": 1728995809, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 15/10/2024 12:36:49 - 15/10/2024 12:36:49\n\ud83d\udccc \u00daltimas fechas:\n15/10/2024 12:36:49", "fechas": ["15/10/2024 12:36:49"]}}, {"data": {"source": "imei_865244058397454", "target": "num_904508110", "timestamp": 1726860238, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 20/09/2024 19:23:58 - 20/09/2024 19:23:58\n\ud83d\udccc \u00daltimas fechas:\n20/09/2024 19:23:58", "fechas": ["20/09/2024 19:23:58"]}}, {"data": {"source": "imei_869582062288623", "target": "num_935028366", "timestamp": 1758631973, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 23/09/2025 12:52:53 - 23/09/2025 12:52:53\n\ud83d\udccc \u00daltimas fechas:\n23/09/2025 12:52:53", "fechas": ["23/09/2025 12:52:53"]}}, {"data": {"source": "imei_869582062288623", "target": "num_907471800", "timestamp": 1757621329, "contador": 6, "label": "6", "tooltip": "\ud83d\udcca Vinculaciones: 6\n\ud83d\udcc5 Per\u00edodo: 04/09/2025 06:42:56 - 31/08/2025 13:18:13\n\ud83d\udccc \u00daltimas fechas:\n04/09/2025 06:42:56\n06/09/2025 16:19:25\n11/09/2025 20:08:49\n19/08/2025 18:58:19\n27/08/2025 17:30:06\n31/08/2025 13:18:13", "fechas": ["04/09/2025 06:42:56", "06/09/2025 16:19:25", "11/09/2025 20:08:49", "19/08/2025 18:58:19", "27/08/2025 17:30:06", "31/08/2025 13:18:13"]}}, {"data": {"source": "imei_869582062288623", "target": "num_933405625", "timestamp": 1755197227, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 14/08/2025 18:47:07 - 14/08/2025 18:47:07\n\ud83d\udccc \u00daltimas fechas:\n14/08/2025 18:47:07", "fechas": ["14/08/2025 18:47:07"]}}, {"data": {"source": "imei_869582062288623", "target": "num_917238271", "timestamp": 1754599266, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 07/08/2025 20:41:06 - 07/08/2025 20:41:06\n\ud83d\udccc \u00daltimas fechas:\n07/08/2025 20:41:06", "fechas": ["07/08/2025 20:41:06"]}}, {"data": {"source": "imei_869582062288623", "target": "num_939738760", "timestamp": 1753259125, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 23/07/2025 08:25:25 - 23/07/2025 08:25:25\n\ud83d\udccc \u00daltimas fechas:\n23/07/2025 08:25:25", "fechas": ["23/07/2025 08:25:25"]}}, {"data": {"source": "imei_869582062288623", "target": "num_931007430", "timestamp": 1752664796, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 16/07/2025 11:19:56 - 16/07/2025 11:19:56\n\ud83d\udccc \u00daltimas fechas:\n16/07/2025 11:19:56", "fechas": ["16/07/2025 11:19:56"]}}, {"data": {"source": "imei_869582062288623", "target": "num_967552997", "timestamp": 1751483238, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 02/07/2025 19:07:18 - 02/07/2025 19:07:18\n\ud83d\udccc \u00daltimas fechas:\n02/07/2025 19:07:18", "fechas": ["02/07/2025 19:07:18"]}}, {"data": {"source": "imei_869582062288623", "target": "num_987389783", "timestamp": 1749863206, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 14/06/2025 01:06:46 - 14/06/2025 01:06:46\n\ud83d\udccc \u00daltimas fechas:\n14/06/2025 01:06:46", "fechas": ["14/06/2025 01:06:46"]}}, {"data": {"source": "imei_869582062288623", "target": "num_915115634", "timestamp": 1749824440, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 13/06/2025 14:20:40 - 13/06/2025 14:20:40\n\ud83d\udccc \u00daltimas fechas:\n13/06/2025 14:20:40", "fechas": ["13/06/2025 14:20:40"]}}, {"data": {"source": "imei_869582062288623", "target": "num_980446908", "timestamp": 1713661137, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 21/04/2024 00:58:57 - 21/04/2024 00:58:57\n\ud83d\udccc \u00daltimas fechas:\n21/04/2024 00:58:57", "fechas": ["21/04/2024 00:58:57"]}}, {"data": {"source": "imei_357790163045995", "target": "num_969231516", "timestamp": 1763066560, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 13/11/2025 20:42:40 - 13/11/2025 20:42:40\n\ud83d\udccc \u00daltimas fechas:\n13/11/2025 20:42:40", "fechas": ["13/11/2025 20:42:40"]}}, {"data": {"source": "imei_357790163045995", "target": "num_912162684", "timestamp": 1763066179, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 13/11/2025 20:36:19 - 13/11/2025 20:36:19\n\ud83d\udccc \u00daltimas fechas:\n13/11/2025 20:36:19", "fechas": ["13/11/2025 20:36:19"]}}, {"data": {"source": "imei_357790163045995", "target": "num_944664038", "timestamp": 1762760420, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/11/2025 07:40:20 - 10/11/2025 07:40:20\n\ud83d\udccc \u00daltimas fechas:\n10/11/2025 07:40:20", "fechas": ["10/11/2025 07:40:20"]}}, {"data": {"source": "imei_357790163045995", "target": "num_938301829", "timestamp": 1762760315, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/11/2025 07:38:35 - 10/11/2025 07:38:35\n\ud83d\udccc \u00daltimas fechas:\n10/11/2025 07:38:35", "fechas": ["10/11/2025 07:38:35"]}}, {"data": {"source": "imei_357790163045995", "target": "num_939738760", "timestamp": 1762760291, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/11/2025 07:38:11 - 10/11/2025 07:38:11\n\ud83d\udccc \u00daltimas fechas:\n10/11/2025 07:38:11", "fechas": ["10/11/2025 07:38:11"]}}, {"data": {"source": "imei_357790163045995", "target": "num_937408389", "timestamp": 1762760258, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/11/2025 07:37:38 - 10/11/2025 07:37:38\n\ud83d\udccc \u00daltimas fechas:\n10/11/2025 07:37:38", "fechas": ["10/11/2025 07:37:38"]}}, {"data": {"source": "imei_357790163045995", "target": "num_907471800", "timestamp": 1762760230, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/11/2025 07:37:10 - 10/11/2025 07:37:10\n\ud83d\udccc \u00daltimas fechas:\n10/11/2025 07:37:10", "fechas": ["10/11/2025 07:37:10"]}}, {"data": {"source": "imei_357790163045995", "target": "num_936773483", "timestamp": 1762760181, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/11/2025 07:36:21 - 10/11/2025 07:36:21\n\ud83d\udccc \u00daltimas fechas:\n10/11/2025 07:36:21", "fechas": ["10/11/2025 07:36:21"]}}, {"data": {"source": "imei_357790163045995", "target": "num_933405625", "timestamp": 1762759947, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/11/2025 07:32:27 - 10/11/2025 07:32:27\n\ud83d\udccc \u00daltimas fechas:\n10/11/2025 07:32:27", "fechas": ["10/11/2025 07:32:27"]}}, {"data": {"source": "imei_357790163045995", "target": "num_917238271", "timestamp": 1762759899, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 10/11/2025 07:31:39 - 10/11/2025 07:31:39\n\ud83d\udccc \u00daltimas fechas:\n10/11/2025 07:31:39", "fechas": ["10/11/2025 07:31:39"]}}, {"data": {"source": "imei_357790163045995", "target": "num_996186705", "timestamp": 1762759853, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 06/06/2025 12:07:12 - 10/11/2025 07:30:53\n\ud83d\udccc \u00daltimas fechas:\n06/06/2025 12:07:12\n10/11/2025 07:30:53", "fechas": ["06/06/2025 12:07:12", "10/11/2025 07:30:53"]}}, {"data": {"source": "imei_357790163045995", "target": "num_930383918", "timestamp": 1762693099, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 09/11/2025 12:58:19 - 09/11/2025 12:58:19\n\ud83d\udccc \u00daltimas fechas:\n09/11/2025 12:58:19", "fechas": ["09/11/2025 12:58:19"]}}, {"data": {"source": "imei_357790163045995", "target": "num_912523531", "timestamp": 1762474727, "contador": 2, "label": "2", "tooltip": "\ud83d\udcca Vinculaciones: 2\n\ud83d\udcc5 Per\u00edodo: 05/11/2025 10:32:04 - 07/11/2025 00:18:47\n\ud83d\udccc \u00daltimas fechas:\n05/11/2025 10:32:04\n07/11/2025 00:18:47", "fechas": ["05/11/2025 10:32:04", "07/11/2025 00:18:47"]}}, {"data": {"source": "imei_357790163045995", "target": "num_954982945", "timestamp": 1759308628, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 01/10/2025 08:50:28 - 01/10/2025 08:50:28\n\ud83d\udccc \u00daltimas fechas:\n01/10/2025 08:50:28", "fechas": ["01/10/2025 08:50:28"]}}, {"data": {"source": "imei_357790163045995", "target": "num_931007430", "timestamp": 1755356269, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 16/08/2025 14:57:49 - 16/08/2025 14:57:49\n\ud83d\udccc \u00daltimas fechas:\n16/08/2025 14:57:49", "fechas": ["16/08/2025 14:57:49"]}}, {"data": {"source": "imei_357790163045995", "target": "num_991777528", "timestamp": 1741266578, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 06/03/2025 13:09:38 - 06/03/2025 13:09:38\n\ud83d\udccc \u00daltimas fechas:\n06/03/2025 13:09:38", "fechas": ["06/03/2025 13:09:38"]}}, {"data": {"source": "imei_003215689652023", "target": "num_947023419", "timestamp": 1758648818, "contador": 1, "label": "1", "tooltip": "\ud83d\udcca Vinculaciones: 1\n\ud83d\udcc5 Per\u00edodo: 23/09/2025 17:33:38 - 23/09/2025 17:33:38\n\ud83d\udccc \u00daltimas fechas:\n23/09/2025 17:33:38", "fechas": ["23/09/2025 17:33:38"]}}];
+
+document.addEventListener('DOMContentLoaded', function() {
+    var cy = cytoscape({
+        container: document.getElementById('cy'),
+        elements: cytoscapeElements,
+        style: [
+            {
+                selector: 'node',
+                style: {
+                    'label': 'data(label)',
+                    'text-valign': 'bottom',
+                    'text-halign': 'center',
+                    'text-margin-y': 5, 
+                    'color': '#333',
+                    'font-size': 13,
+                    'background-color': '#f0f0f0',
+                    'background-fit': 'cover',
+                    'border-color': '#ffffff', 
+                    'border-width': 2,
+                    'width': 50, 
+                    'height': 50,
+                    'display': 'element'
+                }
+            },
+            {
+                selector: '.numero',
+                style: {
+                    'background-color': '#FFA07A', 
+                    'background-image': 'icons/numero.png',
+                    'shape': 'ellipse'
+                }
+            },
+            {
+                selector: '.imei',
+                style: {
+                    'background-color': '#87CEFA', 
+                    'background-image': 'icons/imei.png',
+                    'shape': 'ellipse'
+                }
+            },
+            {
+                selector: 'edge',
+                style: {
+                    'width': 'mapData(contador, 1, 10, 1, 5)',  // Ancho según cantidad
+                    'line-color': '#666666',
+                    'opacity': 0.8, 
+                    'curve-style': 'bezier',
+                    'target-arrow-shape': 'triangle',
+                    'target-arrow-color': '#666666',
+                    'arrow-scale': 1,
+                    'label': 'data(label)',  // Mostrar el contador
+                    'font-size': 10,
+                    'text-background-color': '#ffffff',
+                    'text-background-opacity': 1,
+                    'text-background-padding': '2px',
+                    'text-border-color': '#666666',
+                    'text-border-width': 1,
+                    'text-border-opacity': 0.5,
+                    'color': '#333333'
+                }
+            },
+            {
+                selector: '.highlight',
+                style: {
+                    'border-width': 4,
+                    'border-color': '#00FFFF', 
+                    'background-color': '#FFFACD', 
+                    'transition-property': 'border-width, border-color, background-color',
+                    'transition-duration': '0.4s'
+                }
+            },
+            {
+                selector: '.edge-highlight',
+                style: {
+                    'width': 5,
+                    'line-color': '#FF4444',
+                    'target-arrow-color': '#FF4444',
+                    'opacity': 1,
+                    'z-index': 999
+                }
+            }
+        ],
+        layout: {
+            name: 'cose', 
+            animate: true,
+            padding: 80,
+            gravity: 1,
+            edgeElasticity: 0.1,
+            nodeRepulsion: 30000 
+        },
+        wheelSensitivity: 2.01 
+    });
+
+    // ============ ESTADÍSTICAS - CORREGIDO ============
+    setTimeout(function() {
+        try {
+            var totalNodos = cy.nodes().length;
+            var totalEdges = cy.edges().length;
+            var totalIMEI = cy.nodes('.imei').length;
+            var totalNumeros = cy.nodes('.numero').length;
+            
+            document.getElementById('stats').innerHTML = `
+                📊 Estadísticas: <span class="badge badge-primary">Nodos: ${totalNodos}</span>
+                <span class="badge badge-success">IMEI: ${totalIMEI}</span>
+                <span class="badge badge-success">Números: ${totalNumeros}</span>
+                <span class="badge badge-warning">Relaciones: ${totalEdges}</span>
+            `;
+        } catch(e) {
+            console.error('Error al calcular estadísticas:', e);
+            document.getElementById('stats').innerHTML = '📊 Estadísticas no disponibles';
+        }
+    }, 500);
+
+    // ============ AUTOMOVE ============
+    var automoveEnabled = true;
+    var automoveRule = cy.automove({
+        nodesMatching: cy.nodes(), 
+        reposition: 'drag', 
+        dragWith: cy.edges() 
+    });
+
+    document.getElementById('toggleAutomove').addEventListener('click', function() {
+        automoveEnabled = !automoveEnabled;
+        automoveRule.enabled(automoveEnabled);
+        this.textContent = automoveEnabled ? 'Desactivar movimiento en grupo' : 'Activar movimiento en grupo';
+    });
+
+    document.getElementById('reLayout').addEventListener('click', function() { 
+        cy.layout({ name: 'cose', animate: true }).run(); 
+    });
+    
+    document.getElementById('clearAllInfoBoxes').addEventListener('click', function() {
+        var container = document.getElementById('infoBoxContainer');
+        container.innerHTML = '';
+    });
+
+    // ============ INFOBOXES ============
+    var infoBoxCounter = 0;
+    var infoBoxContainer = document.getElementById('infoBoxContainer');
+    
+    function makeInfoBoxDraggable(element, handle) {
+        var isDragging = false;
+        var offsetX, offsetY;
+        
+        handle.onmousedown = function(e) {
+            e.preventDefault();
+            isDragging = true;
+            offsetX = e.clientX - element.getBoundingClientRect().left;
+            offsetY = e.clientY - element.getBoundingClientRect().top;
+            element.style.cursor = 'grabbing';
+            document.addEventListener('mousemove', elementDrag);
+            document.addEventListener('mouseup', closeDrag);
+        };
+        
+        function elementDrag(e) {
+            if (!isDragging) return;
+            e.preventDefault();
+            element.style.left = (e.clientX - offsetX) + 'px';
+            element.style.top = (e.clientY - offsetY) + 'px';
+        }
+        
+        function closeDrag() {
+            isDragging = false;
+            element.style.cursor = 'default';
+            document.removeEventListener('mousemove', elementDrag);
+            document.removeEventListener('mouseup', closeDrag);
+        }
+    }
+
+    // ============ DOBLE CLIC EN ARISTA ============
+    cy.on('dbltap', 'edge', function(evt) {
+        var edge = evt.target;
+        var source = edge.source();
+        var target = edge.target();
+        var contador = edge.data('contador') || 0;
+        var tooltip = edge.data('tooltip') || '';
+        
+        var box = document.createElement('div');
+        infoBoxCounter++;
+        box.id = 'infoBox_' + infoBoxCounter;
+        box.className = 'infoBox-class';
+        
+        var htmlContent = '<span class="close" onclick="document.getElementById(\'' + box.id + '\').remove()">✕</span>';
+        htmlContent += '<h3 class="infoBoxHeader">🔗 Relación</h3>';
+        htmlContent += '<div class="content">';
+        htmlContent += '<div class="stats">';
+        htmlContent += '<strong>' + (source.data('label') || 'IMEI') + '</strong><br>';
+        htmlContent += '↕️ ' + contador + ' vinculaciones ↕️<br>';
+        htmlContent += '<strong>' + (target.data('label') || 'Número') + '</strong>';
+        htmlContent += '</div>';
+        
+        if (tooltip) {
+            var lineas = tooltip.split('\n');
+            htmlContent += '<p><strong>📅 Período:</strong> ' + (lineas[1] || 'No disponible') + '</p>';
+            htmlContent += '<p><strong>📌 Fechas:</strong></p><ul>';
+            
+            for (var i = 2; i < lineas.length; i++) {
+                if (lineas[i].trim() && !lineas[i].startsWith('...')) {
+                    htmlContent += '<li>' + lineas[i] + '</li>';
+                }
+            }
+            htmlContent += '</ul>';
+        }
+        
+        htmlContent += '</div>';
+        box.innerHTML = htmlContent;
+        
+        infoBoxContainer.appendChild(box);
+        
+        var topOffset = 50 + (infoBoxCounter * 20) % 150;
+        var leftOffset = 50 + (infoBoxCounter * 30) % 200;
+        
+        box.style.top = topOffset + 'px';
+        box.style.left = leftOffset + 'px';
+        
+        var header = box.querySelector('.infoBoxHeader');
+        if (header) makeInfoBoxDraggable(box, header);
+    });
+
+    // ============ DOBLE CLIC EN NODO ============
+    cy.on('dbltap', 'node', function(evt) {
+        var node = evt.target;
+        var label = node.data('label') || 'Nodo';
+        var totalRegistros = node.data('total_registros') || 0;
+        
+        var box = document.createElement('div');
+        infoBoxCounter++;
+        box.id = 'infoBox_' + infoBoxCounter;
+        box.className = 'infoBox-class';
+        
+        var htmlContent = '<span class="close" onclick="document.getElementById(\'' + box.id + '\').remove()">✕</span>';
+        htmlContent += '<h3 class="infoBoxHeader">📌 ' + label + '</h3>';
+        htmlContent += '<div class="content">';
+        
+        if (node.hasClass('numero')) {
+            htmlContent += '<div class="stats">';
+            htmlContent += '<p><strong>📱 Número de servicio</strong></p>';
+            htmlContent += '<p><strong>📊 Total vinculaciones:</strong> ' + totalRegistros + '</p>';
+            htmlContent += '</div>';
+            
+            // Recolectar TODAS las fechas de TODAS las aristas conectadas
+            var todasFechas = [];
+            var connectedEdges = node.connectedEdges();
+            connectedEdges.forEach(function(edge) {
+                var fechasArista = edge.data('fechas');
+                if (fechasArista && Array.isArray(fechasArista)) {
+                    todasFechas = todasFechas.concat(fechasArista);
+                }
+            });
+            
+            // Ordenar cronológicamente (formato dd/mm/yyyy HH:MM:SS)
+            todasFechas.sort(function(a, b) {
+                var da = a.split(/[/ :]/);
+                var db = b.split(/[/ :]/);
+                return new Date(da[2], da[1]-1, da[0], da[3], da[4], da[5]) - 
+                       new Date(db[2], db[1]-1, db[0], db[3], db[4], db[5]);
+            });
+            
+            if (todasFechas.length > 0) {
+                htmlContent += '<p><strong>📅 Todas las fechas (' + todasFechas.length + '):</strong></p>';
+                htmlContent += '<ul style="max-height: 300px; overflow-y: auto; padding-left: 20px;">';
+                todasFechas.forEach(function(fecha) {
+                    htmlContent += '<li>' + fecha + '</li>';
+                });
+                htmlContent += '</ul>';
+            } else {
+                htmlContent += '<p>No hay fechas registradas</p>';
+            }
+            
+        } else if (node.hasClass('imei')) {
+            var imeiCompleto = node.data('imei_completo') || '';
+            htmlContent += '<div class="stats">';
+            htmlContent += '<p><strong>📱 IMEI:</strong> ' + imeiCompleto + '</p>';
+            htmlContent += '<p><strong>📊 Total vinculaciones:</strong> ' + totalRegistros + '</p>';
+            htmlContent += '</div>';
+            
+            // También mostrar fechas para IMEI (opcional)
+            var todasFechas = [];
+            var connectedEdges = node.connectedEdges();
+            connectedEdges.forEach(function(edge) {
+                var fechasArista = edge.data('fechas');
+                if (fechasArista && Array.isArray(fechasArista)) {
+                    todasFechas = todasFechas.concat(fechasArista);
+                }
+            });
+            todasFechas.sort(function(a, b) {
+                var da = a.split(/[/ :]/);
+                var db = b.split(/[/ :]/);
+                return new Date(da[2], da[1]-1, da[0], da[3], da[4], da[5]) - 
+                       new Date(db[2], db[1]-1, db[0], db[3], db[4], db[5]);
+            });
+            
+            if (todasFechas.length > 0) {
+                htmlContent += '<p><strong>📅 Fechas de vinculación:</strong></p>';
+                htmlContent += '<ul style="max-height: 300px; overflow-y: auto;">';
+                todasFechas.forEach(function(fecha) {
+                    htmlContent += '<li>' + fecha + '</li>';
+                });
+                htmlContent += '</ul>';
+            }
+        }
+        
+        htmlContent += '</div>';
+        box.innerHTML = htmlContent;
+        
+        infoBoxContainer.appendChild(box);
+        
+        // Posicionamiento cascada
+        var topOffset = 50 + (infoBoxCounter * 20) % 150;
+        var leftOffset = 50 + (infoBoxCounter * 30) % 200;
+        
+        box.style.top = topOffset + 'px';
+        box.style.left = leftOffset + 'px';
+        
+        var header = box.querySelector('.infoBoxHeader');
+        if (header) makeInfoBoxDraggable(box, header);
+    });
+
+    // ============ BÚSQUEDA ============
+    var searchBox = document.getElementById('searchBox');
+    searchBox.addEventListener('keyup', function() {
+        var query = this.value.toUpperCase().trim();
+        cy.elements().removeClass('highlight');
+        cy.elements().removeClass('edge-highlight');
+
+        if (query.length > 0) {
+            var matchingNodes = cy.nodes().filter(function(node) {
+                var label = node.data('label') || '';
+                return label.toUpperCase().includes(query);
+            });
+
+            if (matchingNodes.length > 0) {
+                matchingNodes.addClass('highlight');
+                
+                matchingNodes.forEach(function(node) {
+                    node.connectedEdges().addClass('edge-highlight');
+                });
+                
+                cy.animate({ 
+                    fit: { 
+                        eles: matchingNodes, 
+                        padding: 100 
+                    }, 
+                    duration: 400 
+                });
+            }
+        } else {
+            cy.animate({ fit: true, duration: 400 }); 
+        }
+    });
+
+    // ============ MENÚ CONTEXTUAL ============
+    var contextMenu = document.getElementById('contextMenu');
+    var currentNode = null;
+
+    cy.on('cxttap', 'node', function(evt) {
+        evt.preventDefault();
+        currentNode = evt.target;
+        var cyOffset = document.getElementById('cy').getBoundingClientRect();
+        var x = evt.renderedPosition.x + cyOffset.left;
+        var y = evt.renderedPosition.y + cyOffset.top;
+        
+        contextMenu.style.left = x + 'px';
+        contextMenu.style.top = y + 'px';
+        contextMenu.style.display = 'block';
+    });
+
+    cy.on('tap', function(evt) {
+        if (evt.target === cy || evt.target.isEdge()) {
+            contextMenu.style.display = 'none';
+        }
+    });
+
+    document.getElementById('assignIcon').addEventListener('click', function() {
+        contextMenu.style.display = 'none';
+        if (currentNode) {
+            var iconUrl = prompt(
+                "URL de la imagen para " + currentNode.data('label') + ":",
+                "icons/new_icon.png"
+            );
+            if (iconUrl) {
+                currentNode.style({
+                    'background-image': iconUrl,
+                    'background-fit': 'cover',
+                    'shape': 'ellipse'
+                });
+            }
+            currentNode = null;
+        }
+    });
+    
+    // ============ TECLA ESC ============
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') {
+            document.getElementById('infoBoxContainer').innerHTML = '';
+        }
+    });
+    
+    console.log('✅ Cytoscape inicializado correctamente');
+});
+</script>
+</body>
+</html>
